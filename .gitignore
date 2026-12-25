@@ -15,4 +15,7 @@ htmlcov/
 
 !.env.example
 
+.idea/
+
+
 *.pyc
