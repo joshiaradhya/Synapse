@@ -1,3 +1,5 @@
+import type { NextRequest } from "next/server";
+
 export const SESSION_COOKIE_NAME = "synapse_session";
 export const CSRF_COOKIE_NAME = "synapse_csrf";
 export const CSRF_HEADER_NAME = "x-csrf-token";
@@ -14,6 +16,35 @@ export function getBackendBaseUrl(): string {
 
 export function isProduction(): boolean {
   return process.env.NODE_ENV === "production";
+}
+
+function isLoopbackHost(host: string): boolean {
+  const bare = host.split(":")[0]?.toLowerCase() ?? "";
+  return bare === "localhost" || bare === "127.0.0.1" || bare === "::1" || host.startsWith("[::1]");
+}
+
+/**
+ * Determine whether cookies should carry the `Secure` attribute.
+ * Always true in production HTTPS; false only when explicitly overridden or serving
+ * loopback HTTP during local development / `next start` smoke testing.
+ */
+export function shouldUseSecureCookies(request?: NextRequest): boolean {
+  const explicit = process.env.SYNAPSE_COOKIE_SECURE?.trim().toLowerCase();
+  if (explicit === "true") return true;
+  if (explicit === "false") return false;
+
+  if (request) {
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+    const proto = forwardedProto || request.nextUrl.protocol.replace(":", "").toLowerCase();
+    if (proto === "https") return true;
+
+    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? request.nextUrl.host;
+    if (proto === "http" && isLoopbackHost(host)) {
+      return false;
+    }
+  }
+
+  return isProduction();
 }
 
 /**

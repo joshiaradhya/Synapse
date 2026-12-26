@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle } from "lucide-react";
@@ -11,29 +11,48 @@ import { ApiClientError } from "@/lib/api-client";
 import { loginUser } from "@/services/auth";
 import { getSafeNextPath } from "@/features/auth/redirect";
 
+const noopSubscribe = () => () => {};
+const SENSITIVE_PARAMS = ["email", "password"];
+
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = getSafeNextPath(searchParams.get("next"));
+  const rawNext = searchParams.get("next");
+  const nextPath = getSafeNextPath(rawNext);
+  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    let mutated = false;
+    for (const key of SENSITIVE_PARAMS) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        mutated = true;
+      }
+    }
+    if (mutated) {
+      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, []);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !password) {
       setError("Enter both your email address and password.");
       return;
     }
 
     setSubmitting(true);
     try {
-      await loginUser(trimmedEmail, password);
+      await loginUser(normalizedEmail, password);
       router.replace(nextPath);
       router.refresh();
     } catch (err) {
@@ -47,10 +66,12 @@ export function LoginForm() {
     }
   }
 
+  const registerHref = rawNext ? `/register?next=${encodeURIComponent(nextPath)}` : "/register";
+
   return (
     <Card elevated>
       <CardHeader className="space-y-2">
-        <CardTitle className="font-display text-[32px] font-normal leading-[36px] tracking-[-0.02em]">
+        <CardTitle className="font-display text-[clamp(1.75rem,3vw,2rem)] font-normal leading-tight tracking-[-0.02em]">
           Sign in to Synapse
         </CardTitle>
         <CardDescription>
@@ -59,7 +80,7 @@ export function LoginForm() {
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form method="post" onSubmit={handleSubmit} className="space-y-4" noValidate>
           {error ? (
             <div
               role="alert"
@@ -92,14 +113,14 @@ export function LoginForm() {
             required
           />
 
-          <Button type="submit" variant="primary" className="w-full" disabled={submitting}>
+          <Button type="submit" variant="primary" className="w-full" disabled={submitting || !hydrated}>
             {submitting ? "Signing in…" : "Sign in"}
           </Button>
         </form>
 
         <p className="mt-5 text-center text-[13px] text-on-surface-variant">
           New to Synapse?{" "}
-          <Link href="/register" className="font-medium text-primary hover:underline">
+          <Link href={registerHref} className="font-medium text-primary hover:underline">
             Create an account
           </Link>
         </p>

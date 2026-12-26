@@ -3,31 +3,35 @@ import { NextResponse, type NextRequest } from "next/server";
 import {
   getBackendBaseUrl,
   getJwtMaxAgeSeconds,
-  isProduction,
   SESSION_COOKIE_NAME,
+  shouldUseSecureCookies,
 } from "@/lib/server/config";
 import type { User } from "@/types/api";
 
-export function setSessionCookie(response: NextResponse, accessToken: string): void {
+export function setSessionCookie(
+  response: NextResponse,
+  accessToken: string,
+  request?: NextRequest
+): void {
   const maxAge = getJwtMaxAgeSeconds(accessToken);
   response.cookies.set({
     name: SESSION_COOKIE_NAME,
     value: accessToken,
     httpOnly: true,
     sameSite: "lax",
-    secure: isProduction(),
+    secure: shouldUseSecureCookies(request),
     path: "/",
     maxAge,
   });
 }
 
-export function clearSessionCookie(response: NextResponse): void {
+export function clearSessionCookie(response: NextResponse, request?: NextRequest): void {
   response.cookies.set({
     name: SESSION_COOKIE_NAME,
     value: "",
     httpOnly: true,
     sameSite: "lax",
-    secure: isProduction(),
+    secure: shouldUseSecureCookies(request),
     path: "/",
     maxAge: 0,
   });
@@ -87,7 +91,7 @@ export async function proxyAuthenticatedRequest(
   const response = NextResponse.json(data, { status: upstream.status });
 
   if (upstream.status === 401) {
-    clearSessionCookie(response);
+    clearSessionCookie(response, request);
   }
 
   return response;

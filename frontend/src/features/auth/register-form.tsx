@@ -1,29 +1,53 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiClientError } from "@/lib/api-client";
 import { loginUser, registerUser } from "@/services/auth";
+import { getSafeNextPath } from "@/features/auth/redirect";
+
+const noopSubscribe = () => () => {};
+const SENSITIVE_PARAMS = ["email", "password", "confirmPassword"];
 
 export function RegisterForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const rawNext = searchParams.get("next");
+  const nextPath = getSafeNextPath(rawNext);
+  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Immediately strip any credentials accidentally leaked into URL query params.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    let mutated = false;
+    for (const key of SENSITIVE_PARAMS) {
+      if (url.searchParams.has(key)) {
+        url.searchParams.delete(key);
+        mutated = true;
+      }
+    }
+    if (mutated) {
+      window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, []);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail) {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
       setError("Please enter a valid email address.");
       return;
     }
@@ -38,13 +62,17 @@ export function RegisterForm() {
 
     setSubmitting(true);
     try {
-      await registerUser(trimmedEmail, password);
+      await registerUser(normalizedEmail, password);
       try {
-        await loginUser(trimmedEmail, password);
-        router.replace("/home");
+        await loginUser(normalizedEmail, password);
+        router.replace(nextPath);
         router.refresh();
-      } catch {
-        router.replace("/login");
+      } catch (loginErr) {
+        const reason =
+          loginErr instanceof ApiClientError
+            ? loginErr.message
+            : "Please sign in with your new account.";
+        setError(`Account created, but automatic sign-in failed: ${reason}`);
       }
     } catch (err) {
       if (err instanceof ApiClientError) {
@@ -57,10 +85,12 @@ export function RegisterForm() {
     }
   }
 
+  const loginHref = rawNext ? `/login?next=${encodeURIComponent(nextPath)}` : "/login";
+
   return (
     <Card elevated>
       <CardHeader className="space-y-2">
-        <CardTitle className="font-display text-[32px] font-normal leading-[36px] tracking-[-0.02em]">
+        <CardTitle className="font-display text-[clamp(1.75rem,3vw,2rem)] font-normal leading-tight tracking-[-0.02em]">
           Create your account
         </CardTitle>
         <CardDescription>
@@ -69,7 +99,7 @@ export function RegisterForm() {
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form method="post" onSubmit={handleSubmit} className="space-y-4" noValidate>
           {error ? (
             <div
               role="alert"
@@ -114,14 +144,14 @@ export function RegisterForm() {
             required
           />
 
-          <Button type="submit" variant="primary" className="w-full" disabled={submitting}>
+          <Button type="submit" variant="primary" className="w-full" disabled={submitting || !hydrated}>
             {submitting ? "Creating account…" : "Create account"}
           </Button>
         </form>
 
         <p className="mt-5 text-center text-[13px] text-on-surface-variant">
           Already have an account?{" "}
-          <Link href="/login" className="font-medium text-primary hover:underline">
+          <Link href={loginHref} className="font-medium text-primary hover:underline">
             Sign in
           </Link>
         </p>

@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   if (!token) {
     const res = NextResponse.json({ authenticated: false, user: null }, { status: 200 });
     if (!request.cookies.get(CSRF_COOKIE_NAME)?.value) {
-      setCsrfCookie(res);
+      setCsrfCookie(res, request);
     }
     return res;
   }
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
   if (!upstream.ok) {
     const res = NextResponse.json({ authenticated: false, user: null }, { status: 200 });
     if (upstream.status === 401) {
-      clearSessionCookie(res);
+      clearSessionCookie(res, request);
     }
     return res;
   }

@@ -4,34 +4,40 @@ import {
   CSRF_COOKIE_NAME,
   CSRF_HEADER_NAME,
   CSRF_MAX_AGE_SECONDS,
-  isProduction,
+  shouldUseSecureCookies,
 } from "@/lib/server/config";
 
 export function generateCsrfToken(): string {
   return randomBytes(32).toString("hex");
 }
 
-export function setCsrfCookie(response: NextResponse, token?: string): string {
+export function setCsrfCookie(
+  response: NextResponse,
+  tokenOrRequest?: string | NextRequest,
+  maybeRequest?: NextRequest
+): string {
+  const token = typeof tokenOrRequest === "string" ? tokenOrRequest : undefined;
+  const request = typeof tokenOrRequest === "string" ? maybeRequest : tokenOrRequest;
   const value = token ?? generateCsrfToken();
   response.cookies.set({
     name: CSRF_COOKIE_NAME,
     value,
     httpOnly: false, // Intentionally readable by same-origin client for double-submit header
     sameSite: "lax",
-    secure: isProduction(),
+    secure: shouldUseSecureCookies(request),
     path: "/",
     maxAge: CSRF_MAX_AGE_SECONDS,
   });
   return value;
 }
 
-export function clearCsrfCookie(response: NextResponse): void {
+export function clearCsrfCookie(response: NextResponse, request?: NextRequest): void {
   response.cookies.set({
     name: CSRF_COOKIE_NAME,
     value: "",
     httpOnly: false,
     sameSite: "lax",
-    secure: isProduction(),
+    secure: shouldUseSecureCookies(request),
     path: "/",
     maxAge: 0,
   });

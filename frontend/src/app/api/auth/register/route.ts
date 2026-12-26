@@ -6,19 +6,24 @@ export async function POST(request: NextRequest) {
   const originError = verifySameOrigin(request);
   if (originError) return originError;
 
-  let body: unknown;
+  let body: { email?: unknown; password?: unknown };
   try {
-    body = await request.json();
+    body = (await request.json()) as { email?: unknown; password?: unknown };
   } catch {
     return NextResponse.json({ detail: "Invalid JSON request body" }, { status: 400 });
   }
+
+  const normalizedBody = {
+    ...body,
+    email: typeof body.email === "string" ? body.email.trim().toLowerCase() : body.email,
+  };
 
   let upstream: Response;
   try {
     upstream = await backendFetch("/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify(normalizedBody),
     });
   } catch {
     return NextResponse.json(
@@ -30,7 +35,7 @@ export async function POST(request: NextRequest) {
   const data = await parseJsonSafe(upstream);
   const response = NextResponse.json(data, { status: upstream.status });
   if (upstream.ok) {
-    setCsrfCookie(response);
+    setCsrfCookie(response, request);
   }
   return response;
 }

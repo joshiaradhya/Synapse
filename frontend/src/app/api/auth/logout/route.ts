@@ -7,7 +7,7 @@ export async function POST(request: NextRequest) {
   if (csrfError) return csrfError;
 
   const response = NextResponse.json({ authenticated: false }, { status: 200 });
-  clearSessionCookie(response);
-  clearCsrfCookie(response);
+  clearSessionCookie(response, request);
+  clearCsrfCookie(response, request);
   return response;
 }

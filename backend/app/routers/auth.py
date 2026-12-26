@@ -26,6 +26,10 @@ router = APIRouter(
 )
 
 
+def _normalize_email(email: str) -> str:
+    return email.strip().lower()
+
+
 # REGISTER — Create a new user
 @router.post(
     "/register",
@@ -36,10 +40,12 @@ def register_user(
     user_data: UserCreate,
     db: Session = Depends(get_db)
 ):
+    normalized_email = _normalize_email(str(user_data.email))
+
     # Check whether email already exists
     existing_user = db.scalar(
         select(User).where(
-            User.email == user_data.email
+            User.email == normalized_email
         )
     )
 
@@ -54,7 +60,7 @@ def register_user(
 
     # Create user
     new_user = User(
-        email=user_data.email,
+        email=normalized_email,
         password_hash=hashed_password
     )
 
@@ -95,10 +101,12 @@ def login_user(
     user_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db)
 ):
+    normalized_email = _normalize_email(user_data.username)
+
     # Find user by email
     user = db.scalar(
         select(User).where(
-            User.email == user_data.username
+            User.email == normalized_email
         )
     )
 

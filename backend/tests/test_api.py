@@ -790,3 +790,35 @@ def test_openapi_has_no_duplicate_health_warning(client):
     assert "get" in schema["paths"]["/memory/{memory_id}"]
     dup_warnings = [w for w in caught if "Duplicate Operation ID" in str(w.message)]
     assert dup_warnings == []
+
+
+def test_email_normalization_register_and_login(client):
+    reg = client.post(
+        "/auth/register",
+        json={"email": "  MixedCase@Example.COM  ", "password": "SecurePassword123"},
+    )
+    assert reg.status_code == 201
+    assert reg.json()["email"] == "mixedcase@example.com"
+
+    # Duplicate differing only in case must return 409
+    dup = client.post(
+        "/auth/register",
+        json={"email": "mixedcase@example.com", "password": "SecurePassword123"},
+    )
+    assert dup.status_code == 409
+
+    # Login with different casing succeeds
+    login = client.post(
+        "/auth/login",
+        data={"username": "  MIXEDCASE@example.com ", "password": "SecurePassword123"},
+    )
+    assert login.status_code == 200
+    assert "access_token" in login.json()
+
+    # Unknown email returns generic 401
+    unknown = client.post(
+        "/auth/login",
+        data={"username": "nobody@example.com", "password": "SecurePassword123"},
+    )
+    assert unknown.status_code == 401
+    assert unknown.json()["detail"] == "Invalid email or password"

@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ detail: "Invalid JSON request body" }, { status: 400 });
   }
 
-  const email = typeof body.email === "string" ? body.email.trim() : "";
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
 
   if (!email || !password) {
@@ -62,7 +62,7 @@ export async function POST(request: NextRequest) {
 
   // Never expose access_token in response body; store strictly in HttpOnly cookie.
   const response = NextResponse.json({ authenticated: true, user }, { status: 200 });
-  setSessionCookie(response, tokenPayload.access_token);
-  setCsrfCookie(response);
+  setSessionCookie(response, tokenPayload.access_token, request);
+  setCsrfCookie(response, request);
   return response;
 }
