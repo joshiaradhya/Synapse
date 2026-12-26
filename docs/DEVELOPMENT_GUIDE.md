@@ -171,3 +171,32 @@ npm --prefix frontend run build
 ```
 
 *(Note: run against `backend/tests` directly rather than bare `pytest` so standalone helper script `backend/test_db.py` is not collected.)*
+## Production configuration contract (M1-A)
+
+Backend settings are server-only and must be supplied through the process environment in production. `ENVIRONMENT=production` disables loading the repository-root `.env`; production requires PostgreSQL settings and `JWT_SECRET_KEY` from the environment. The API fails at startup when required values are missing or invalid. `DEBUG=true`, a JWT key under 32 bytes, a database password under 16 characters, non-HS256 algorithm, invalid ports, insecure frontend origin, or explicit insecure cookies are rejected in production. These length thresholds are baseline safeguards; provision randomly generated secrets and do not reuse local values.
+
+Copy root `.env.example` to `.env` for local backend and Compose development only. It contains placeholders, not working credentials. Keep `.env` untracked. Never put backend credentials, JWT keys, or session tokens in `NEXT_PUBLIC_*` variables.
+
+Frontend BFF variables belong to the Next.js server environment. `SYNAPSE_API_BASE_URL` is an absolute backend URL; production requires HTTPS. `SYNAPSE_COOKIE_SECURE` is optional; production rejects `false` and sets cookies Secure. `frontend/.env.example` is a local-only example. The browser receives neither variable.
+
+### Secret classification
+
+| Variable | Classification | Guidance |
+|---|---|---|
+| `POSTGRES_PASSWORD` | Required runtime secret | Long random unique value in production; local placeholder in development |
+| `JWT_SECRET_KEY` | Required runtime secret | At least 32 bytes in production; generate with a cryptographically secure generator |
+| `POSTGRES_USER`, `POSTGRES_DB` | Required configuration, not intrinsically secret | Restrict deployment access; never include passwords in these values |
+| `POSTGRES_HOST`, `POSTGRES_PORT` | Required/optional connection configuration | Host defaults to localhost and port to 5432 for development; production must explicitly configure reachable database endpoint |
+| `ENVIRONMENT`, `DEBUG`, `JWT_ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `FRONTEND_ORIGIN`, `COOKIE_SECURE` | Non-secret security/runtime configuration | Production validation applies; `DEBUG` must remain false |
+| `SYNAPSE_API_BASE_URL` | Frontend server-only configuration | Production HTTPS URL; do not expose with `NEXT_PUBLIC_` |
+| `SYNAPSE_COOKIE_SECURE` | Frontend server-only cookie configuration | Optional; never false in production |
+
+No browser-public environment variable is required by the current application. The CSRF token is intentionally a non-HttpOnly same-site cookie so same-origin JavaScript can submit the double-submit header; it is not a backend secret. Session JWT remains HttpOnly.
+
+### Provisioning and rotation
+
+For production, inject secrets through the selected hosting platform's protected environment/secret facility; the repository does not assume a provider. Do not copy a developer `.env` to production, print values, include them in diagnostics, or commit them. Restrict who can read/update them and keep backups protected. Rotation is an operational change: changing the JWT signing key invalidates existing sessions; coordinate it as a planned incident/security action. Rotate the database credential in coordination with the database service. M1-A does not rotate current secrets.
+
+### Deployment-specific decisions still open
+
+Choose deployment host, trusted reverse-proxy headers, PostgreSQL endpoint/TLS policy, secret storage facility, backup ownership, and whether API/frontend are deployed together. The repository does not configure CORS or trusted-host middleware; current browser traffic uses the same-origin BFF. If direct cross-origin browser API access is later needed, define exact allowlists before enabling it.

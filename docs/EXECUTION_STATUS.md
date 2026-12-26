@@ -128,3 +128,11 @@ This acceptance is for the Phase 5 MVP scope and relies on the user-run host and
 - Integrations are catalog/preferences only, without OAuth or stored provider credentials. Planned automation triggers are rejected by the manual runner (HTTP 409); no scheduler exists. Settings notifications/auto-context are preferences only; richer profile and logout UX deferred.
 - Browser/manual results above are user-reported. Codex did not reproduce visual or keyboard workflows in a browser in this environment.
 - Current working tree remains uncommitted. Phase 5 gate remains NOT READY: latest backend automation change requires user Mac `.venv/bin/pytest`; latest Alembic check and production build need host confirmation after the backend change; broader full workflow/browser verification remains user-reported rather than independently reproduced. No Phase 6.
+
+## Phase 6 M1-A — Production Configuration and Secrets (in progress)
+- Added explicit backend `ENVIRONMENT` and `DEBUG` settings. Production mode does not load the repository-root `.env`; required DB/JWT fields must come from process environment. Added validation for production JWT/database secret minimum lengths, HS256 algorithm, positive token lifetime, valid DB port, HTTPS frontend origin, disabled debug, and secure-cookie policy. Pydantic validation hides input values in errors.
+- Added frontend server config validation: backend URL must be absolute HTTP(S), HTTPS in production; production cannot set `SYNAPSE_COOKIE_SECURE=false`. Fixed loopback cookie exception so it is development-only.
+- Added root `.env.example` and expanded `frontend/.env.example`; documented variable ownership, secret classification, local setup, provisioning/rotation recommendations, and deployment-specific decisions in `docs/DEVELOPMENT_GUIDE.md`.
+- Added `backend/tests/test_config.py`: valid dev/prod, weak/missing JWT secret, weak DB secret, unsafe prod debug/cookie/origin, invalid port.
+- Codex-run verification: `.venv/bin/pytest backend/tests -q` — 52 passed, 1 Starlette deprecation warning, 3.84s; frontend typecheck passed; frontend ESLint passed; `git diff --check` passed.
+- No database schema changes. No secret values were read, changed, or reported. No commit/push. Stop point is M1-A; M1-B not started.

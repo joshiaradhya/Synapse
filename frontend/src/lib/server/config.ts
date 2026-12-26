@@ -11,6 +11,14 @@ export const CSRF_MAX_AGE_SECONDS = 24 * 60 * 60;
 export function getBackendBaseUrl(): string {
   const configured = process.env.SYNAPSE_API_BASE_URL?.trim();
   const raw = configured && configured.length > 0 ? configured : DEFAULT_API_BASE_URL;
+  let parsed: URL;
+  try { parsed = new URL(raw); } catch { throw new Error("SYNAPSE_API_BASE_URL must be a valid absolute URL"); }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("SYNAPSE_API_BASE_URL must use HTTP or HTTPS");
+  }
+  if (isProduction() && parsed.protocol !== "https:") {
+    throw new Error("SYNAPSE_API_BASE_URL must use HTTPS in production");
+  }
   return raw.replace(/\/+$/, "");
 }
 
@@ -31,7 +39,10 @@ function isLoopbackHost(host: string): boolean {
 export function shouldUseSecureCookies(request?: NextRequest): boolean {
   const explicit = process.env.SYNAPSE_COOKIE_SECURE?.trim().toLowerCase();
   if (explicit === "true") return true;
-  if (explicit === "false") return false;
+  if (explicit === "false") {
+    if (isProduction()) throw new Error("SYNAPSE_COOKIE_SECURE cannot be false in production");
+    return false;
+  }
 
   if (request) {
     const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
@@ -39,7 +50,7 @@ export function shouldUseSecureCookies(request?: NextRequest): boolean {
     if (proto === "https") return true;
 
     const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? request.nextUrl.host;
-    if (proto === "http" && isLoopbackHost(host)) {
+    if (!isProduction() && proto === "http" && isLoopbackHost(host)) {
       return false;
     }
   }
