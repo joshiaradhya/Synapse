@@ -26,6 +26,11 @@ from backend.app.schemas.workspace_ext import (
 )
 from backend.app.security import get_current_user
 from backend.app.services.activity import record_activity
+from backend.app.services.automation_actions import (
+    AutomationActionError,
+    build_action_snapshot,
+    execute_action_snapshot,
+)
 
 # ---------------- INTEGRATIONS (Catalog + honest status; no fake connections) ----------------
 
@@ -286,42 +291,36 @@ def run_automation_manually(
             detail="This trigger is planned and cannot be run until its event or scheduler is implemented",
         )
 
-    automation.last_run_at = datetime.now(timezone.utc)
-    if automation.action_type == "create_task":
-        task_title = (automation.action_label or f"Follow-up: {automation.name}")[:140]
-        task = Task(user_id=current_user.id, title=task_title, status="todo", priority="medium")
-        db.add(task)
-        db.flush()
-        record_activity(
-            db,
-            user_id=current_user.id,
-            module="tasks",
-            action="created",
-            entity_type="task",
-            entity_id=task.id,
-            summary=f"Automation created task '{task.title}'",
-        )
-        automation.last_status = "completed"
-    elif automation.action_type == "record_activity":
-        record_activity(
-            db,
-            user_id=current_user.id,
-            module="automations",
-            action="completed",
-            entity_type="automation",
-            entity_id=automation.id,
-            summary=f"Ran automation '{automation.name}'",
-        )
-        automation.last_status = "completed"
-    else:
-        automation.last_status = "skipped_not_connected"
-
     try:
-        db.commit()
+        automation.last_run_at = datetime.now(timezone.utc)
+        if automation.action_type == "notify_planned":
+            # Preserve the existing synchronous API result while keeping this
+            # planned, unavailable action out of the executable registry.
+            automation.last_status = "skipped_not_connected"
+        else:
+            snapshot = build_action_snapshot(automation)
+            execute_action_snapshot(
+                db,
+                user_id=current_user.id,
+                automation_id=automation.id,
+                snapshot=snapshot,
+            )
+            automation.last_status = "completed"
+
+        # Flush task/activity and automation status before the one commit. A
+        # failure anywhere in the action transaction rolls back all three.
+        db.flush()
         db.refresh(automation)
+        db.commit()
+    except AutomationActionError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Automation action is unavailable") from None
     except SQLAlchemyError:
         db.rollback()
         raise HTTPException(status_code=500, detail="Could not run automation")
+    except Exception:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Could not run automation") from None
     return automation
 
 

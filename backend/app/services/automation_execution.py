@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.models.automation_execution import AutomationExecution
 from backend.app.models.workspace_ext import Automation
+from backend.app.services.automation_actions import AutomationActionError, build_action_snapshot
 
 DEFAULT_MAX_ATTEMPTS = 3
 MAX_AUTOMATION_ATTEMPTS = 10
@@ -62,9 +63,6 @@ LEGAL_TRANSITIONS: dict[str, frozenset[str]] = {
     "cancelled": frozenset(),
 }
 
-ALLOWED_ACTIONS = frozenset({"create_task", "record_activity", "notify_planned"})
-
-
 def validate_max_attempts(value: int) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ExecutionServiceError(ExecutionErrorCategory.INVALID_REQUEST)
@@ -87,20 +85,6 @@ def safe_error_payload(category: str | ExecutionErrorCategory, detail: Any = Non
         safe_category = ExecutionErrorCategory.INTERNAL_ERROR
     summary = SAFE_ERROR_SUMMARIES[safe_category][:500]
     return {"error_category": safe_category.value, "error_summary": summary}
-
-
-def build_action_snapshot(automation: Automation) -> dict[str, str]:
-    """Copy only the small, validated fields needed by the built-in action."""
-    action_type = automation.action_type
-    if action_type not in ALLOWED_ACTIONS:
-        raise ExecutionServiceError(ExecutionErrorCategory.UNSUPPORTED_ACTION)
-
-    if action_type == "create_task":
-        title = automation.action_label or f"Follow-up: {automation.name}"
-        return {"action_type": action_type, "title": title[:140]}
-    if action_type == "record_activity":
-        return {"action_type": action_type, "automation_name": automation.name}
-    return {"action_type": action_type}
 
 
 def create_automation_execution(
@@ -146,7 +130,10 @@ def create_automation_execution(
     if automation.trigger_type != "manual":
         raise ExecutionServiceError(ExecutionErrorCategory.UNSUPPORTED_TRIGGER)
 
-    action_snapshot = build_action_snapshot(automation)
+    try:
+        action_snapshot = build_action_snapshot(automation)
+    except AutomationActionError:
+        raise ExecutionServiceError(ExecutionErrorCategory.UNSUPPORTED_ACTION) from None
     now = datetime.now(timezone.utc)
     execution = AutomationExecution(
         user_id=user_id,
