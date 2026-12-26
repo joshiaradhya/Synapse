@@ -54,7 +54,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "primary",
     description: "Interactive infinite canvas for architecture diagrams, flowcharts, and mind maps.",
     phase: "planned-phase-4",
-    phaseLabel: "Phase 4",
+    phaseLabel: "Live",
   },
   {
     label: "Activity",

@@ -4,6 +4,7 @@ from backend.app.models.memory import Memory
 from backend.app.models.knowledge import KnowledgeCollection, KnowledgeEntry
 from backend.app.models.planning import Goal, Task
 from backend.app.models.activity import ActivityEvent
+from backend.app.models.studio import StudioWorkspace
 
 __all__ = [
     "Base",
@@ -14,4 +15,5 @@ __all__ = [
     "Goal",
     "Task",
     "ActivityEvent",
+    "StudioWorkspace",
 ]

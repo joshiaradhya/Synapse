@@ -384,7 +384,7 @@ export function HomeDashboard() {
             <span className="flex items-center gap-2 text-[13px] font-medium">
               <Compass className="h-4 w-4 text-on-surface-variant" /> Studio
             </span>
-            <Badge variant="default">Phase 4</Badge>
+            <Badge variant="success">Live</Badge>
           </Card>
         </Link>
       </section>

@@ -10,6 +10,7 @@ import {
   CheckSquare,
   ChevronLeft,
   ChevronRight,
+  Compass,
   RefreshCw,
   Target,
 } from "lucide-react";
@@ -34,6 +35,7 @@ const MODULE_TABS: readonly TabOption<ModuleFilter>[] = [
   { value: "knowledge", label: "Knowledge" },
   { value: "tasks", label: "Tasks" },
   { value: "goals", label: "Goals" },
+  { value: "studio", label: "Studio" },
 ];
 
 const ACTION_BADGE_VARIANT: Record<
@@ -52,6 +54,7 @@ function ModuleIcon({ module }: { module: ActivityModule }) {
   if (module === "memory") return <Brain className="h-4 w-4 text-primary" aria-hidden="true" />;
   if (module === "knowledge") return <BookOpen className="h-4 w-4 text-secondary" aria-hidden="true" />;
   if (module === "tasks") return <CheckSquare className="h-4 w-4 text-success-tint" aria-hidden="true" />;
+  if (module === "studio") return <Compass className="h-4 w-4 text-primary" aria-hidden="true" />;
   return <Target className="h-4 w-4 text-warning-tint" aria-hidden="true" />;
 }
 

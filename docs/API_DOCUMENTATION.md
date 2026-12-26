@@ -269,8 +269,20 @@ All endpoints require Bearer JWT authentication and enforce user ownership.
 
 ## 4.3 Activity API (Phase 3 — Append-Only)
 
-- `GET /activity/` — List authenticated user's activity events newest-first (`skip`, `limit`, `module`: `memory | knowledge | tasks | goals`, `action`: `created | updated | archived | restored | deleted | completed`).
+- `GET /activity/` — List authenticated user's activity events newest-first (`skip`, `limit`, `module`: `memory | knowledge | tasks | goals | studio`, `action`: `created | updated | archived | restored | deleted | completed`).
 - No `POST`, `PUT`, `PATCH`, or `DELETE` endpoints are exposed. Events are written atomically inside entity mutation transactions (deletion events are recorded before deleting the entity).
+
+## 4.4 Studio API (Phase 4)
+
+All endpoints require Bearer JWT authentication and enforce user ownership. Canvas documents are stored as PostgreSQL `JSONB` (max 500 nodes, 1,000 edges, 2 MiB serialized).
+
+- `GET /studio/workspaces` — List workspace metadata summaries (no heavy `canvas_data` blob) newest-updated first (`skip`, `limit`).
+- `POST /studio/workspaces` — Create workspace (`name` 1–120, optional `description` ≤500, `template`: `blank | flowchart | mind_map | architecture | process`, optional `canvas_data`). Returns `201` with `version: 1`.
+- `GET /studio/workspaces/{workspace_id}` — Retrieve full workspace including `canvas_data` and `version`.
+- `PATCH /studio/workspaces/{workspace_id}` — Rename or update workspace description.
+- `POST /studio/workspaces/{workspace_id}/duplicate` — Duplicate owned workspace and its `canvas_data` (`version: 1`).
+- `PUT /studio/workspaces/{workspace_id}/document` — Save `canvas_data` with optimistic concurrency (`expected_version`). Increments `version` on success; returns `409 Conflict` with `current_version` if stale.
+- `DELETE /studio/workspaces/{workspace_id}` — Delete workspace (records activity event first inside the same transaction).
 
 ## 5. Common HTTP Status Codes
 

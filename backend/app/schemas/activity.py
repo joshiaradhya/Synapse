@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-ActivityModule = Literal["memory", "knowledge", "tasks", "goals"]
+ActivityModule = Literal["memory", "knowledge", "tasks", "goals", "studio"]
 ActivityAction = Literal[
     "created",
     "updated",

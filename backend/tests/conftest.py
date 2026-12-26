@@ -15,6 +15,7 @@ from backend.app.models import (  # noqa: F401
     KnowledgeCollection,
     KnowledgeEntry,
     Memory,
+    StudioWorkspace,
     Task,
     User,
 )

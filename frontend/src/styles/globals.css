@@ -103,3 +103,42 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+/* Synapse theme integration for React Flow canvas */
+.react-flow__controls {
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.react-flow__controls-button {
+  background-color: var(--color-surface-container);
+  border-bottom: 1px solid var(--color-outline-variant);
+  color: var(--color-on-surface);
+  fill: var(--color-on-surface);
+}
+
+.react-flow__controls-button:hover {
+  background-color: var(--color-surface-container-high);
+}
+
+.react-flow__minimap {
+  background-color: var(--color-surface-container-lowest);
+  border: 1px solid var(--color-outline-variant);
+  border-radius: 6px;
+}
+
+.react-flow__edge-text {
+  fill: var(--color-on-surface);
+}
+
+.react-flow__attribution {
+  background-color: var(--color-surface-container-lowest) !important;
+  color: var(--color-on-surface-variant) !important;
+  opacity: 0.7;
+}
+
+.react-flow__attribution a {
+  color: var(--color-on-surface-variant) !important;
+}

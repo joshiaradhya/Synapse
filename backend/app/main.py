@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from backend.app.routers import activity, auth, goals, knowledge, memory, tasks
+from backend.app.routers import activity, auth, goals, knowledge, memory, studio, tasks
 
 app = FastAPI(
     title="Synapse API",
@@ -13,6 +13,7 @@ app.include_router(knowledge.router)
 app.include_router(goals.router)
 app.include_router(tasks.router)
 app.include_router(activity.router)
+app.include_router(studio.router)
 
 @app.get("/")
 def welcome():

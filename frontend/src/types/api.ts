@@ -154,7 +154,7 @@ export interface TaskListParams {
 
 // ---------- Activity ----------
 
-export type ActivityModule = "memory" | "knowledge" | "tasks" | "goals";
+export type ActivityModule = "memory" | "knowledge" | "tasks" | "goals" | "studio";
 export type ActivityAction =
   | "created"
   | "updated"
@@ -204,4 +204,60 @@ export interface AiConversation {
   updatedAt: string;
   messages: AiMessage[];
   attachedContext: AiContextRef[];
+}
+
+// ---------- Studio ----------
+
+export type StudioTemplate = "blank" | "flowchart" | "mind_map" | "architecture" | "process";
+export type StudioNodeType = "text" | "sticky" | "process" | "decision" | "terminal" | "group";
+
+export interface StudioNodeData extends Record<string, unknown> {
+  label: string;
+  subtitle?: string;
+}
+
+export interface StudioCanvasNode {
+  id: string;
+  type: StudioNodeType;
+  position: { x: number; y: number };
+  data: StudioNodeData;
+  width?: number;
+  height?: number;
+  style?: Record<string, string | number>;
+}
+
+export interface StudioCanvasEdge {
+  id: string;
+  source: string;
+  target: string;
+  label?: string;
+  type?: string;
+  animated?: boolean;
+}
+
+export interface StudioCanvasDocument {
+  nodes: StudioCanvasNode[];
+  edges: StudioCanvasEdge[];
+  viewport: { x: number; y: number; zoom: number };
+}
+
+export interface StudioWorkspaceSummary {
+  id: number;
+  name: string;
+  description: string | null;
+  template: StudioTemplate;
+  version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudioWorkspaceDetail extends StudioWorkspaceSummary {
+  canvas_data: StudioCanvasDocument;
+}
+
+export interface StudioWorkspaceCreateInput {
+  name: string;
+  description?: string | null;
+  template: StudioTemplate;
+  canvas_data?: StudioCanvasDocument;
 }
