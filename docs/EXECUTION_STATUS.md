@@ -154,3 +154,11 @@ This acceptance is for the Phase 5 MVP scope and relies on the user-run host and
 - Added backend tests for request IDs, malformed/oversized IDs, concurrent context isolation, safe structured format, and idempotent logging initialization. Existing health/error tests remain passing.
 - Codex-run checks: `.venv/bin/pytest backend/tests -q` — 62 passed, 1 Starlette deprecation warning, 4.95s; frontend typecheck passed; ESLint passed; Node tests 5 passed; `git diff --check` passed.
 - Limitations: logs go to process stdout/stderr; no external sink, retention, alerting, or platform integration is configured (intentionally deferred). Frontend API/auth routes outside the shared protected proxy do not yet consistently propagate IDs. M1-C complete; M1-D not started. No commit/push.
+
+## Phase 6 M1-D — Backup, Recovery, Migration and Rollback (complete as documentation)
+- Added `docs/DATABASE_OPERATIONS.md` with PostgreSQL 17 logical custom-format backup, protected credential handling, encryption/storage/retention recommendations, archive verification, isolated restore, and operational failure procedures.
+- Added `docs/DISASTER_RECOVERY.md` with provisional unapproved RPO 24h/RTO 8h, failed migration/deployment and full restore runbooks, app/schema compatibility guidance, and recovery checklist.
+- Updated `docs/PHASE6_PLAN.md`. No backup helper script was added because safe production scheduling/credentials/storage are deployment-specific and the docs already give controlled commands.
+- No database command, migration, application code, or data was changed. A disposable-database restore drill is not performed and remains a prerequisite before claiming recovery readiness.
+- Verification: `git diff --check` passed; documentation command/secret-safety review completed. No application test suite needed because only documentation changed.
+- M1-D complete as procedure documentation only; M1-E not started; no commit/push.

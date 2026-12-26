@@ -62,3 +62,7 @@ M0 is the first milestone. It is documentation and verification focused: invento
 ## Acceptance approach
 
 Each milestone gets scoped tests, a threat/ownership review where relevant, updated execution notes, and a go/no-go checkpoint before the next milestone. Existing Phase 5 behavior should remain covered by regression tests. No public deployment, paid service, or external provider connection is included without explicit authorization.
+
+### M1-D — Backup, recovery, migration and rollback procedures (complete as documentation)
+- See `docs/DATABASE_OPERATIONS.md` and `docs/DISASTER_RECOVERY.md` for logical backup/restore, migration safety, operational runbooks, and provisional recovery objectives.
+- No scripts, automation, schema changes, provider assumptions, or database operations were introduced. A real restore drill remains required in an isolated non-production environment before production readiness can be claimed.
