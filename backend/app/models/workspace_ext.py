@@ -12,7 +12,7 @@ from sqlalchemy import (
     UniqueConstraint,
     func,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.models.base import Base
 
@@ -20,6 +20,7 @@ from backend.app.models.base import Base
 class Automation(Base):
     __tablename__ = "automations"
     __table_args__ = (
+        UniqueConstraint("id", "user_id", name="uq_automations_id_user_id"),
         CheckConstraint(
             "trigger_type IN ('manual', 'memory_created', 'task_completed', 'knowledge_created', 'schedule_planned')",
             name="ck_automations_trigger_type",
@@ -57,6 +58,7 @@ class Automation(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
+    executions = relationship("AutomationExecution", back_populates="automation")
 
 
 class IntegrationPreference(Base):

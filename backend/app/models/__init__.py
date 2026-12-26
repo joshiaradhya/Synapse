@@ -8,6 +8,7 @@ from backend.app.models.studio import StudioWorkspace
 from backend.app.models.research import ResearchProject, ResearchSource
 from backend.app.models.learning import LearningPath, LearningLesson
 from backend.app.models.workspace_ext import Automation, IntegrationPreference, UserSettings
+from backend.app.models.automation_execution import AutomationExecution, AutomationExecutionAttempt
 
 __all__ = [
     "Base",
@@ -26,4 +27,6 @@ __all__ = [
     "Automation",
     "IntegrationPreference",
     "UserSettings",
+    "AutomationExecution",
+    "AutomationExecutionAttempt",
 ]
