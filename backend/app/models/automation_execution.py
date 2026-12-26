@@ -41,7 +41,9 @@ class AutomationExecution(Base):
             name="ck_automation_executions_status",
         ),
         CheckConstraint("attempt_count >= 0", name="ck_automation_executions_attempt_nonnegative"),
-        CheckConstraint("max_attempts >= 1", name="ck_automation_executions_max_attempts_positive"),
+        CheckConstraint(
+            "max_attempts BETWEEN 1 AND 10", name="ck_automation_executions_max_attempts_range"
+        ),
         CheckConstraint(
             "(status = 'running' AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL) "
             "OR (status <> 'running' AND lease_owner IS NULL AND lease_expires_at IS NULL)",

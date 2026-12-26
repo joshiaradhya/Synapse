@@ -21,6 +21,7 @@ class Automation(Base):
     __tablename__ = "automations"
     __table_args__ = (
         UniqueConstraint("id", "user_id", name="uq_automations_id_user_id"),
+        CheckConstraint("definition_version >= 1", name="ck_automations_definition_version_positive"),
         CheckConstraint(
             "trigger_type IN ('manual', 'memory_created', 'task_completed', 'knowledge_created', 'schedule_planned')",
             name="ck_automations_trigger_type",
@@ -47,6 +48,9 @@ class Automation(Base):
         String(30), default="record_activity", server_default="record_activity", nullable=False
     )
     action_label: Mapped[str | None] = mapped_column(String(180), nullable=True)
+    definition_version: Mapped[int] = mapped_column(
+        Integer, default=1, server_default="1", nullable=False
+    )
     is_enabled: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default="true", nullable=False
     )

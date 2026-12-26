@@ -236,6 +236,12 @@ def patch_automation(
     data = payload.model_dump(exclude_unset=True)
     if not data:
         raise HTTPException(status_code=400, detail="No fields provided for update")
+    semantic_fields = {"name", "trigger_type", "action_type", "action_label"}
+    if any(
+        key in semantic_fields and getattr(automation, key) != value
+        for key, value in data.items()
+    ):
+        automation.definition_version += 1
     for k, v in data.items():
         if v is None and k in ("name", "trigger_type", "action_type", "is_enabled"):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Field '{k}' cannot be null")
