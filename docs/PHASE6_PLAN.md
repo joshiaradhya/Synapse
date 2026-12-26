@@ -17,31 +17,40 @@ Phase 5 already provides reusable foundations: user-scoped settings and export, 
 
 ## Milestone sequence
 
-### M0 — Production baseline and risk inventory
+### M0 — Production baseline and risk inventory (complete)
 - Validate configuration boundaries and secret handling.
 - Add operationally useful structured logs/health signals without sensitive data.
 - Establish migration, backup/restore, rollback and CI verification procedures.
 - Capture baseline API/query and frontend build behavior.
 
-### M1 — Durable automation execution foundation
+Assessment and acceptance evidence: `docs/PHASE6_M0_ASSESSMENT.md`. M0 is complete as a documentation/investigation milestone; this does not indicate production deployment readiness.
+
+### M1 — Production hardening baseline
+- Define production configuration and secret injection/rotation boundaries.
+- Separate liveness from DB readiness and establish bounded health behavior.
+- Add structured redacted logs/request correlation and error diagnostics.
+- Document backup/restore ownership, retention, RPO/RTO, migration and rollback procedures.
+- Add CI verification for backend, frontend, migration and dependency checks.
+
+### M2 — Durable automation execution foundation
 - Define persisted execution records, idempotency keys, bounded retry policy, and failure states.
 - Implement a minimal in-process/background execution mechanism appropriate to current scale; no distributed queue until justified.
 - Keep scheduled/event triggers unavailable until their execution paths and tests exist.
 
-### M2 — Account and session lifecycle
+### M3 — Account and session lifecycle
 - Improve profile editing, logout feedback, session expiry/revocation visibility and security tests.
 
-### M3 — In-app notifications
+### M4 — In-app notifications
 - Persist user-scoped notifications and read state; connect only to actual events and existing preferences.
 
-### M4 — OAuth integration architecture
+### M5 — OAuth integration architecture
 - Threat model callback/state/PKCE, encrypted token storage, refresh/revoke, least-privilege scopes and provider isolation.
 - Add one provider only after secrets/configuration and callback environment are available; no paid provider usage without authorization.
 
-### M5 — AI memory retrieval and evaluation
+### M6 — AI memory retrieval and evaluation
 - Define user controls and context policy, implement retrieval/ranking behind explicit interfaces, and evaluate quality with a local test set before expanding capabilities.
 
-### M6 — Scale and deployment improvements
+### M7 — Scale and deployment improvements
 - Use observed performance and reliability data to tune queries, caching, deployment, and worker topology.
 
 Rust services, Kafka, complex multi-agent orchestration, and custom-trained models remain separate architecture proposals requiring demonstrated need.
