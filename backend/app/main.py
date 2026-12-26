@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from backend.app.routers import memory
+from backend.app.routers import auth
 
 app = FastAPI(
     title="Synapse API",
@@ -8,6 +9,7 @@ app = FastAPI(
 )
 
 app.include_router(memory.router)
+app.include_router(auth.router)
 
 @app.get("/")
 def welcome():
@@ -27,4 +29,11 @@ def about():
     return {
         "name": "Synapse",
         "purpose": "Personal Intelligence System"
+    }
+
+@app.get("/health", tags=["System"])
+def health_check():
+    return {
+        "status": "healthy",
+        "application": "Synapse API"
     }

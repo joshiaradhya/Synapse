@@ -1,4 +1,4 @@
-
+from backend.app.models.user import User
 from logging.config import fileConfig
 
 from alembic import context

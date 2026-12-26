@@ -1,7 +1,8 @@
 from datetime import datetime
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from backend.app.models.base import Base
 from sqlalchemy import Integer, String, Text, DateTime, func, Boolean, text
+from sqlalchemy import ForeignKey
 
 class Memory(Base):
 
@@ -37,4 +38,17 @@ class Memory(Base):
         default=False,
         server_default=text("false"),
         nullable=False
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey(
+            "users.id",
+            name="fk_memories_user_id_users"
+        ),
+        nullable=False
+    )
+
+    user = relationship(
+        "User",
+        back_populates="memories"
     )
