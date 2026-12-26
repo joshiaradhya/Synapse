@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests and migrations
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: synapse_ci
+          POSTGRES_PASSWORD: ci-only-password-not-for-production
+          POSTGRES_DB: synapse_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U synapse_ci -d synapse_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      ENVIRONMENT: test
+      DEBUG: "false"
+      POSTGRES_USER: synapse_ci
+      POSTGRES_PASSWORD: ci-only-password-not-for-production
+      POSTGRES_DB: synapse_ci
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      JWT_SECRET_KEY: ci-only-jwt-secret-value-not-for-production
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: "30"
+      COOKIE_SECURE: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install backend dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run backend test suite
+        run: python -m pytest backend/tests -q
+      - name: Verify migration history and head
+        run: |
+          python -m alembic history
+          python -m alembic heads
+      - name: Apply migrations to disposable CI database
+        run: python -m alembic upgrade head
+      - name: Verify model and migration consistency
+        run: python -m alembic check
+
+  frontend:
+    name: Frontend checks and production build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install locked frontend dependencies
+        run: npm ci
+        working-directory: frontend
+      - name: TypeScript
+        run: npm run typecheck
+        working-directory: frontend
+      - name: ESLint
+        run: npm run lint
+        working-directory: frontend
+      - name: Node regression tests
+        run: node --experimental-strip-types --test tests/*.test.mjs
+        working-directory: frontend
+      - name: Production build
+        run: npm run build
+        working-directory: frontend
+        env:
+          SYNAPSE_API_BASE_URL: https://api.example.invalid
+          SYNAPSE_COOKIE_SECURE: "true"
+
+  repository:
+    name: Repository hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reject committed environment files
+        shell: bash
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vE '(^|/)\.env\.example$'; then
+            echo "Tracked .env file detected; remove it from the repository."
+            exit 1
+          fi
+      - name: Reject private key material
+        run: |
+          if git grep -n -I -E '-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----' -- ':!*.md'; then
+            echo "Private key marker detected in tracked files."
+            exit 1
+          fi
+      - name: Whitespace and patch checks
+        run: git diff --check "${{ github.event.before || github.event.pull_request.base.sha }}" HEAD

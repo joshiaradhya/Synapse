@@ -162,3 +162,16 @@ This acceptance is for the Phase 5 MVP scope and relies on the user-run host and
 - No database command, migration, application code, or data was changed. A disposable-database restore drill is not performed and remains a prerequisite before claiming recovery readiness.
 - Verification: `git diff --check` passed; documentation command/secret-safety review completed. No application test suite needed because only documentation changed.
 - M1-D complete as procedure documentation only; M1-E not started; no commit/push.
+
+## Phase 6 M1-E — CI Pipeline and Automated Verification (in progress)
+- Added `.github/workflows/ci.yml` for main pushes and PRs targeting main. Backend job uses disposable PostgreSQL 17, Python 3.14, full backend tests, migration history/heads, fresh upgrade and Alembic check. Frontend job uses Node 22/npm ci, typecheck, ESLint, Node regression tests and production build. Repository job checks tracked env files, private-key markers and diff whitespace.
+- Added `docs/CI.md` describing environment, local commands, network/font dependency, limitations and branch protection recommendations. No deployment action or paid scanner added.
+- Local verification results to follow after workflow validation. CI uses test-only placeholder credentials and no production connection.
+
+## Phase 6 M1-E — CI Pipeline and Automated Verification (implemented)
+- Added `.github/workflows/ci.yml` with least-privilege `contents: read`, main push/PR triggers, concurrency cancellation, Python 3.14 and Node 22 caches.
+- Backend CI uses an isolated PostgreSQL 17 service and test-only values; runs `backend/tests`, Alembic history/heads, fresh upgrade, and schema check. Frontend CI runs npm ci, typecheck, ESLint, Node tests, and production build. Repository job rejects tracked `.env` files/private-key markers and runs patch whitespace check.
+- Added `docs/CI.md` with triggers, variables, local equivalents, diagnostics, limitations, font network dependency, and branch-protection recommendation. No branch protection or deployment configured.
+- Codex local results: backend `backend/tests` — 62 passed, 1 deprecation warning, 3.57s; Alembic history/heads — passed; frontend typecheck — passed; ESLint — passed; Node tests — 5 passed; workflow YAML parsed; `git diff --check` passed.
+- Frontend production build attempted but blocked by sandbox Turbopack process/port restriction (`Operation not permitted`) while processing React Flow CSS. CI hosted runner should permit the required process operation, but build also depends on network access to Google Fonts as documented. No typography or security workaround was applied.
+- M1-E implemented; no commit/push. M2 not started.
