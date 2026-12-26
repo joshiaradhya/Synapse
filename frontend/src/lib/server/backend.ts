@@ -7,6 +7,7 @@ import {
   shouldUseSecureCookies,
 } from "@/lib/server/config";
 import type { User } from "@/types/api";
+import { parseJsonSafe } from "@/lib/server/safe-upstream";
 
 export function setSessionCookie(
   response: NextResponse,
@@ -55,16 +56,7 @@ export async function backendFetch(
   });
 }
 
-/** Parse FastAPI JSON response or return a safe generic error payload. */
-export async function parseJsonSafe(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return { detail: text };
-  }
-}
+export { parseJsonSafe };
 
 /** Forward a protected BFF request with the HttpOnly session cookie as Bearer JWT. */
 export async function proxyAuthenticatedRequest(

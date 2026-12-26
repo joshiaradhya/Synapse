@@ -46,6 +46,46 @@ def test_health_check(client):
     }
 
 
+def test_liveness_does_not_need_database(client, monkeypatch):
+    def fail_db():
+        raise AssertionError("liveness must not acquire a database session")
+
+    from backend.app import main
+    client.app.dependency_overrides[main.get_db] = fail_db
+    response = client.get("/health/live")
+    assert response.status_code == 200
+    assert response.json()["status"] == "healthy"
+    client.app.dependency_overrides.pop(main.get_db, None)
+
+
+def test_readiness_success(client):
+    response = client.get("/health/ready")
+    assert response.status_code == 200
+    assert response.json()["database"] == "reachable"
+
+
+def test_readiness_failure_is_safe_503(client):
+    from backend.app import main
+
+    class FailingSession:
+        def execute(self, statement):
+            from sqlalchemy.exc import OperationalError
+            raise OperationalError("SELECT 1", {}, Exception("private db detail"))
+        def rollback(self):
+            pass
+        def close(self):
+            pass
+
+    def override_db():
+        yield FailingSession()
+
+    client.app.dependency_overrides[main.get_db] = override_db
+    response = client.get("/health/ready")
+    assert response.status_code == 503
+    assert "private db detail" not in response.text
+    client.app.dependency_overrides.pop(main.get_db, None)
+
+
 def test_user_registration(client):
     response = client.post(
         "/auth/register",

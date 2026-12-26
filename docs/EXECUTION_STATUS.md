@@ -136,3 +136,12 @@ This acceptance is for the Phase 5 MVP scope and relies on the user-run host and
 - Added `backend/tests/test_config.py`: valid dev/prod, weak/missing JWT secret, weak DB secret, unsafe prod debug/cookie/origin, invalid port.
 - Codex-run verification: `.venv/bin/pytest backend/tests -q` — 52 passed, 1 Starlette deprecation warning, 3.84s; frontend typecheck passed; frontend ESLint passed; `git diff --check` passed.
 - No database schema changes. No secret values were read, changed, or reported. No commit/push. Stop point is M1-A; M1-B not started.
+
+## Phase 6 M1-B — Database Readiness and Safe Errors (complete)
+- Added `/health/live` as DB-independent liveness; retained `/health` as the same compatibility liveness response. Added `/health/ready` with a lightweight `SELECT 1`; DB failure rolls back and returns generic HTTP 503.
+- Added safe FastAPI validation errors that omit submitted input values and a generic unexpected-exception response; explicit HTTP exceptions retain their status/detail. Readiness does not expose SQL/connection internals.
+- BFF parser preserves JSON payloads/statuses, but replaces malformed/non-JSON upstream bodies with generic safe details. Backend-unavailable path remains generic 502.
+- Tests added for DB-independent liveness, readiness success/failure without real DB, sanitized readiness response, and BFF safe malformed/empty/success JSON parsing.
+- Codex-run backend: `.venv/bin/pytest backend/tests -q` — 55 passed, 1 Starlette deprecation warning, 3.78s.
+- Codex-run frontend: typecheck passed; ESLint passed; Node regression tests 5 passed (2 research URL + 3 upstream parser); `git diff --check` passed.
+- No schema/migration change. M1-B complete; M1-C not started. No commit/push.
