@@ -10,7 +10,7 @@ class ActivityEvent(Base):
     __tablename__ = "activity_events"
     __table_args__ = (
         CheckConstraint(
-            "module IN ('memory', 'knowledge', 'tasks', 'goals', 'studio')",
+            "module IN ('memory', 'knowledge', 'tasks', 'goals', 'studio', 'research', 'learning', 'integrations', 'automations', 'settings')",
             name="ck_activity_events_module",
         ),
         CheckConstraint(

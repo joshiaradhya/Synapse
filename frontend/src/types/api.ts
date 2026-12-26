@@ -154,7 +154,17 @@ export interface TaskListParams {
 
 // ---------- Activity ----------
 
-export type ActivityModule = "memory" | "knowledge" | "tasks" | "goals" | "studio";
+export type ActivityModule =
+  | "memory"
+  | "knowledge"
+  | "tasks"
+  | "goals"
+  | "studio"
+  | "research"
+  | "learning"
+  | "integrations"
+  | "automations"
+  | "settings";
 export type ActivityAction =
   | "created"
   | "updated"
@@ -260,4 +270,109 @@ export interface StudioWorkspaceCreateInput {
   description?: string | null;
   template: StudioTemplate;
   canvas_data?: StudioCanvasDocument;
+}
+
+// ---------- Phase 5: Research, Learning, Integrations, Automations, Settings ----------
+
+export type ResearchStatus = "active" | "paused" | "completed" | "archived";
+export type ResearchSourceType = "article" | "paper" | "book" | "video" | "dataset" | "other";
+
+export interface ResearchSource {
+  id: number;
+  project_id: number;
+  title: string;
+  url: string | null;
+  author: string | null;
+  source_type: ResearchSourceType;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface ResearchProjectSummary {
+  id: number;
+  title: string;
+  question: string | null;
+  notes: string | null;
+  status: ResearchStatus;
+  progress: number;
+  knowledge_collection_id: number | null;
+  memory_id: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ResearchProjectDetail extends ResearchProjectSummary {
+  sources: ResearchSource[];
+}
+
+export type LearningStatus = "active" | "completed" | "paused";
+
+export interface LearningLesson {
+  id: number;
+  path_id: number;
+  title: string;
+  notes: string | null;
+  is_completed: boolean;
+  position: number;
+  study_minutes: number;
+  knowledge_entry_id: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LearningPath {
+  id: number;
+  title: string;
+  topic: string | null;
+  description: string | null;
+  status: LearningStatus;
+  goal_id: number | null;
+  created_at: string;
+  updated_at: string;
+  lessons: LearningLesson[];
+}
+
+export interface IntegrationCatalogItem {
+  provider_key: string;
+  name: string;
+  category: string;
+  description: string;
+  permissions: string[];
+  status: "not_connected" | "coming_soon";
+  is_pinned: boolean;
+  notes: string | null;
+}
+
+export type AutomationTrigger =
+  | "manual"
+  | "memory_created"
+  | "task_completed"
+  | "knowledge_created"
+  | "schedule_planned";
+export type AutomationAction = "create_task" | "record_activity" | "notify_planned";
+
+export interface AutomationItem {
+  id: number;
+  name: string;
+  description: string | null;
+  trigger_type: AutomationTrigger;
+  action_type: AutomationAction;
+  action_label: string | null;
+  is_enabled: boolean;
+  last_status: string | null;
+  last_run_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AppearanceMode = "dark" | "light" | "system";
+
+export interface UserSettings {
+  display_name: string | null;
+  appearance: AppearanceMode;
+  notify_tasks: boolean;
+  notify_automations: boolean;
+  memory_auto_context: boolean;
+  privacy_note: string | null;
+  updated_at: string | null;
 }

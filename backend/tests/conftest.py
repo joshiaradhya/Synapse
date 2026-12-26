@@ -10,14 +10,21 @@ from backend.app.main import app
 from backend.app.database import get_db
 from backend.app.models import (  # noqa: F401
     ActivityEvent,
+    Automation,
     Base,
     Goal,
+    IntegrationPreference,
     KnowledgeCollection,
     KnowledgeEntry,
+    LearningLesson,
+    LearningPath,
     Memory,
+    ResearchProject,
+    ResearchSource,
     StudioWorkspace,
     Task,
     User,
+    UserSettings,
 )
 
 

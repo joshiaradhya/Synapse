@@ -36,6 +36,9 @@ const MODULE_TABS: readonly TabOption<ModuleFilter>[] = [
   { value: "tasks", label: "Tasks" },
   { value: "goals", label: "Goals" },
   { value: "studio", label: "Studio" },
+  { value: "research", label: "Research" },
+  { value: "learning", label: "Learning" },
+  { value: "automations", label: "Automations" },
 ];
 
 const ACTION_BADGE_VARIANT: Record<

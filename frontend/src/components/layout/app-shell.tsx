@@ -23,8 +23,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           onOpenMobileMenu={() => setMobileOpen(true)}
         />
 
-        <main className="min-w-0 flex-1 overflow-y-auto px-4 py-6 md:px-6 lg:px-8">
-          <div className="mx-auto w-full max-w-6xl">{children}</div>
+        <main className="min-w-0 flex-1 overflow-y-auto px-[clamp(1rem,2.5vw,2rem)] py-[clamp(1rem,2vw,1.75rem)]">
+          <div className="synapse-enter mx-auto w-full max-w-[1360px]">{children}</div>
         </main>
       </div>
     </div>

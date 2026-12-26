@@ -72,7 +72,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "primary",
     description: "Profile, account security, appearance, and workspace preferences.",
     phase: "planned-phase-5",
-    phaseLabel: "Phase 5",
+    phaseLabel: "Live",
   },
 
   // Extended modules (4)
@@ -83,7 +83,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "secondary",
     description: "Topic exploration, literature synthesis, and citation tracking.",
     phase: "planned-phase-5",
-    phaseLabel: "Phase 5",
+    phaseLabel: "Live",
   },
   {
     label: "Learning",
@@ -92,7 +92,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "secondary",
     description: "Structured learning paths and spaced repetition workflows.",
     phase: "planned-phase-5",
-    phaseLabel: "Phase 5",
+    phaseLabel: "Live",
   },
   {
     label: "Integrations",
@@ -101,7 +101,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "secondary",
     description: "Connected tools, knowledge sources, and future MCP servers.",
     phase: "planned-phase-5",
-    phaseLabel: "Phase 5",
+    phaseLabel: "Live",
   },
   {
     label: "Automations",
@@ -110,7 +110,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "secondary",
     description: "Scheduled workflows and user-approved background actions.",
     phase: "planned-phase-5",
-    phaseLabel: "Phase 5",
+    phaseLabel: "Live",
   },
 ] as const;
 

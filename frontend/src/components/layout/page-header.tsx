@@ -19,7 +19,7 @@ export function PageHeader({ title, description, badge, actions, className }: Pa
     >
       <div className="min-w-0 space-y-1.5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="font-display text-[28px] leading-[34px] tracking-[-0.02em] text-on-surface md:text-[36px] md:leading-[42px]">
+          <h2 className="font-display text-[clamp(1.75rem,3vw,2.25rem)] leading-[1.15] tracking-[-0.02em] text-on-surface">
             {title}
           </h2>
           {badge}

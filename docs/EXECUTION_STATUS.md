@@ -20,3 +20,111 @@ Last updated: 2026-12-26
    - Fixes: `method="post"`, hydration-gated submit buttons (`useSyncExternalStore`), sensitive query-param scrubbing via `window.history.replaceState`, email normalization, `shouldUseSecureCookies(request)`, explicit auto-login error display, `?next=` forwarding.
 2. **Phase 5 (Research, Learning, Integrations, Automations, Settings + Responsive Polish)** — Pending
 3. **Phase 6 (Production Hardening, Observability, Rate Limiting, Security Headers, Deployment Docs)** — Pending
+
+## Phase 5 Audit (2026-12-26)
+- User supplied host verification: `.venv/bin/pytest` 44 passed (1 Starlette/httpx deprecation warning); `.venv/bin/alembic check` reported no new upgrade operations. These were run on the user's macOS host, not independently in this execution environment.
+- Independent checks: frontend `npm run typecheck` passed; `npm run lint` passed; `git diff --check` passed.
+- Frontend production build attempted and blocked by sandbox process/port restriction in Turbopack (`Operation not permitted` while processing `@xyflow/react` CSS); not a code-level build result.
+- Git audit: no staged changes. Existing working tree contains 17 tracked modifications and 17 untracked Phase 5 source/test/migration files. No commit or push made.
+- Phase 5 audit remains incomplete: complete source review, responsive/accessibility browser verification, integration workflows, secret/dependency checks, and production build are outstanding. No Phase 6 work started.
+- Delivery gate: NOT READY until remaining audit and checks complete.
+
+## Phase 5 Acceptance (2026-12-26)
+**PHASE 5 — ACCEPTED AND COMPLETE (MVP SCOPE).**
+
+### Latest user-run host verification
+- `.venv/bin/pytest`: 44 passed, 0 failed, 1 Starlette deprecation warning, 2.92 seconds.
+- `.venv/bin/alembic check`: passed; no new upgrade operations detected.
+- Frontend production build on macOS: exit code 0; all 14 static pages generated. A Tokio task panic was emitted during compilation, but the build completed successfully.
+
+### Codex-run verification
+- Frontend TypeScript typecheck: passed.
+- Frontend ESLint: passed.
+- Research URL regression tests: 2 passed.
+- `git diff --check`: passed.
+- Codex could not independently run backend tests/Alembic due sandbox denial to local PostgreSQL, and could not complete the production build because Google Fonts fetch was blocked. Host results above are user-provided, not Codex-run.
+
+### User-reported manual verification
+- Research workflows, including project/source persistence, HTTPS source links, and deletion: passed.
+- Learning workflows: passed.
+- Integration catalog and arXiv pin persistence: passed; OAuth providers remain unavailable.
+- Manual automation workflows: passed; scheduled/event triggers are rejected as unsupported.
+- Tasks → Activity → Home workflow: passed.
+- Responsive mobile, tablet, and desktop layouts: passed.
+- Keyboard navigation: passed after enabling Safari/macOS keyboard accessibility settings; no app code change was required.
+- Account isolation: user-confirmed passed.
+- Settings core functionality: passed.
+
+### Deferred to Phase 6
+- Third-party OAuth integrations.
+- Scheduled/event automation execution.
+- Richer profile and logout UX.
+- Actual notification delivery.
+- Advanced AI memory-context behavior.
+
+This acceptance is for the Phase 5 MVP scope and relies on the user-run host and manual verification listed above.
+
+## Phase 5 Defect Fixing (2026-12-26)
+- User-reported macOS production build: `cd frontend && npm run build` exited 0; compilation, TypeScript, page data collection, all 14 static pages, and final optimization succeeded. User observed an internal Tokio task panic during compilation; recorded as successful but not clean.
+- Backend Research source validation tightened to HTTPS only with hostname validation and rejection of credentials/control characters. Backend host checks need rerunning because backend schema changed.
+- Current execution pass remains in progress. No commit/push or Phase 6 work performed.
+
+## Phase 5 Host Verification Update (2026-12-26)
+- User-reported host results after Research URL schema change: `.venv/bin/pytest` — 44 passed, 1 Starlette deprecation warning, 0 failures, 2.91s; `.venv/bin/alembic check` — success, no new upgrade operations. Not independently run in this environment.
+- Additional changes in this pass: frontend Research source URL validation (HTTPS + hostname) and busy-state duplicate-submit guard; backend Phase 5 regression test expanded for insecure/malformed URL cases.
+- Checks run here after edits: `npm run typecheck` passed; `npm run lint` passed. Frontend test framework is not configured in package scripts/dependencies; no frontend test command exists. `git diff --check` pending final run.
+- Because backend Phase 5 test file changed, rerun `.venv/bin/pytest` on the Mac. No migration/model change in this pass, so `alembic check` remains advisable but the schema itself was not changed.
+- Async error handling and exhaustive file-by-file audit remain in progress; Phase 5 delivery gate remains NOT READY. No Phase 6, commit, or push.
+- User-reported latest host pytest after backend test changes: `.venv/bin/pytest` — 44 passed, 1 Starlette deprecation warning, 0 failures, 2.93s. Host-run only; not independently executed here.
+- Frontend action wrapper work started in Automations and Research; typecheck passed after these edits. Learning action-level handling and full module audit remain incomplete. Do not treat Phase 5 gate as passed.
+
+## Phase 5 Implementation Update (2026-12-26)
+- Recorded user-run backend pytest: 44 passed, 1 Starlette deprecation warning, 0 failures, 2.93 seconds. Not independently executed by Codex.
+- Added guarded async action handling in Automations, Research, and Learning mutations: pending guards, user-visible error state, `finally` cleanup, response-shape checks for create/run/update actions, and local state updates only after successful responses.
+- Extracted Research HTTPS URL validation to `frontend/src/lib/research-url.ts`; added zero-dependency Node regression tests at `frontend/tests/research-url.test.mjs` (2 tests, passed via `node --experimental-strip-types --test tests/research-url.test.mjs`). Covers valid HTTPS, empty optional value, and unsafe/malformed schemes/hosts.
+- Codex-run checks after edits: `npm run typecheck` passed; `npm run lint` passed; Node URL tests 2/2 passed; `git diff --check` passed.
+- Backend test file remains modified; rerun `.venv/bin/pytest` on macOS. No backend application schema/model changes since the last host pytest. Alembic check remains previously user-run and successful.
+- Remaining: full browser/device verification and full final audit; frontend production build not rerun in this environment due prior sandbox Turbopack process/port restriction. Phase 5 gate NOT READY. No commit/push/Phase 6.
+
+## Final Phase 5 Audit Update (2026-12-26)
+- User-run host pytest (latest supplied): `.venv/bin/pytest` — 44 passed, 0 failed, 1 Starlette deprecation warning, 2.96 seconds. This result predates the latest automation-trigger test/backend change and is not a Codex-run result.
+- Confirmed and fixed an automation honesty defect: event/scheduled trigger configurations could previously be manually executed as if triggered. `/automations/{id}/run` now returns HTTP 409 for non-manual trigger types with an explanatory message. Added a regression assertion to `backend/tests/test_phase5.py`.
+- Codex-run after current changes: frontend typecheck passed; ESLint passed; Research URL Node tests 2 passed, 0 failed; `git diff --check` passed.
+- Host action required: rerun `.venv/bin/pytest` because `backend/app/routers/workspace_ext.py` and `backend/tests/test_phase5.py` changed. Alembic schema was not changed in this latest audit fix; previous host `alembic check` remains applicable.
+- Production build not rerun here; prior Codex build attempt was sandbox-blocked during Turbopack process/port operation. User-reported Mac build previously exited 0 with Tokio panic qualification.
+- No browser/device testing performed. Manual responsive, keyboard/focus, accessibility, and end-to-end cross-module workflow verification remains outstanding.
+- Phase 5 delivery gate remains NOT READY pending host pytest after latest backend edit, build/browser verification, and completion of remaining integration workflow audit. No commit, push, or Phase 6 work.
+- Latest Codex production build attempt: `npm --prefix frontend run build` failed because the environment could not fetch Google Fonts (Instrument Serif, Inter, JetBrains Mono) from fonts.googleapis.com; this is a network restriction. No font or build behavior was changed to bypass it.
+
+## Keyboard Accessibility Remediation Review (2026-12-26)
+- Sidebar inspection: route items are native Next.js `Link` elements, brand is a Link, and sign-out/collapse/menu actions are native buttons. This provides sequential Tab, Enter activation, and Space for buttons without custom key handlers. Active route uses `aria-current="page"`.
+- Shared UI inspection: Button renders a native button; Input renders a labeled native input. Global `:focus-visible` outline is present; input focus also has border/ring treatment. No code-reviewed click-only sidebar navigation was found.
+- Browser keyboard behavior was not independently tested by Codex; user-reported manual findings are not considered resolved without browser retest. Mobile drawer focus trapping/restoration also remains to be manually checked.
+- Automated accessibility-related checks are limited to typecheck/lint and source review; no browser automation or dedicated accessibility scanner is configured.
+
+## Keyboard Navigation Investigation (2026-12-26)
+- User reports Safari keyboard navigation skips sidebar links and Enter does not activate focused controls. Source audit found sidebar items are native Next.js links, with no `tabIndex` overrides, click-only navigation, or global handler preventing navigation keys. Sidebar is visible at `md` and above; mobile drawer mounts only when opened.
+- Attempted rendered-browser inspection via Safari automation, but it timed out before returning DOM/accessibility state. Therefore no rendered tab-order or Enter/Space behavior was reproduced, and no speculative code change was made.
+- Likely environment-dependent factor to verify: Safari/macOS keyboard navigation settings can limit Tab focus to text controls unless full keyboard access / “press Tab to highlight each item” is enabled. This is a hypothesis, not confirmed root cause.
+- Codex-run automated verification in this turn: source inspection only; no files changed. `git diff --check` passed in the prior task state. Browser verification remains pending, including desktop Tab from address bar, Enter on sidebar links, button Enter/Space, and mobile drawer focus entry/close/return.
+
+## Phase 5 Final Delivery Audit (2026-12-26)
+### User-run host verification (not independently run)
+- Latest supplied pytest: 44 passed, 0 failed, 1 Starlette deprecation warning, 2.94 seconds. This result predates latest automation guard changes.
+- User-reported Mac frontend production build: exit code 0; all 14 static pages generated.
+- User-reported manual: Research creation/source persistence/HTTPS links/deletion; Learning workflows; arXiv pin persistence; Automations manual testing; Tasks → Activity → Home; mobile/tablet/desktop responsive layouts; keyboard navigation after enabling Safari/macOS keyboard accessibility; account isolation. Settings core functionality passed; richer profile/logout experience deferred.
+
+### Codex-run checks
+- Frontend typecheck and ESLint: passed in prior/current runs.
+- Research URL tests: 2 passed, 0 failed.
+- `git diff --check`: passed.
+- Backend pytest attempted in this sandbox: collection failed because `backend/test_db.py` cannot connect to localhost PostgreSQL (`Operation not permitted`). This is not a test failure result; backend suite did not run here.
+- Alembic check attempted: blocked by the same PostgreSQL sandbox access restriction.
+- Production build attempted: blocked because Google Fonts requests could not reach fonts.googleapis.com. User-reported Mac build is successful as above.
+
+### Security and limitations
+- All new backend endpoints reviewed use `get_current_user`; resource queries and linked Goal/Knowledge/Memory lookups are user-scoped. Frontend mutations pass through CSRF verification in the BFF and authenticated backend proxy; backend independently authenticates requests.
+- Research source URL is HTTPS validated on backend and frontend; external links use `noopener noreferrer`.
+- Integrations are catalog/preferences only, without OAuth or stored provider credentials. Planned automation triggers are rejected by the manual runner (HTTP 409); no scheduler exists. Settings notifications/auto-context are preferences only; richer profile and logout UX deferred.
+- Browser/manual results above are user-reported. Codex did not reproduce visual or keyboard workflows in a browser in this environment.
+- Current working tree remains uncommitted. Phase 5 gate remains NOT READY: latest backend automation change requires user Mac `.venv/bin/pytest`; latest Alembic check and production build need host confirmation after the backend change; broader full workflow/browser verification remains user-reported rather than independently reproduced. No Phase 6.

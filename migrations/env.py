@@ -6,13 +6,20 @@ from alembic import context
 from backend.app.database import engine
 from backend.app.models import (  # noqa: F401
     ActivityEvent,
+    Automation,
     Goal,
+    IntegrationPreference,
     KnowledgeCollection,
     KnowledgeEntry,
+    LearningLesson,
+    LearningPath,
     Memory,
+    ResearchProject,
+    ResearchSource,
     StudioWorkspace,
     Task,
     User,
+    UserSettings,
 )
 from backend.app.models.base import Base
 
