@@ -145,3 +145,12 @@ This acceptance is for the Phase 5 MVP scope and relies on the user-run host and
 - Codex-run backend: `.venv/bin/pytest backend/tests -q` — 55 passed, 1 Starlette deprecation warning, 3.78s.
 - Codex-run frontend: typecheck passed; ESLint passed; Node regression tests 5 passed (2 research URL + 3 upstream parser); `git diff --check` passed.
 - No schema/migration change. M1-B complete; M1-C not started. No commit/push.
+
+## Phase 6 M1-C — Structured Logging and Observability (complete)
+- Added standard-library logging configuration with one marked root handler, readable development formatting, and JSON production formatting. Records include timestamp, severity, service, environment, event, request ID and applicable HTTP fields.
+- Added validated `X-Request-ID` middleware: accepts 1–64 safe ASCII characters or generates UUID hex; response echoes it. `ContextVar` isolates concurrent request context.
+- Unexpected exceptions log route/method/status and exception class only (no exception message or traceback); client response remains generic. Readiness DB failures log generic SQLAlchemy category without connection/SQL details. No request/response bodies are logged.
+- BFF forwards/returns request IDs and emits structured server-side JSON only on upstream transport failure; no auth/token/body data is included.
+- Added backend tests for request IDs, malformed/oversized IDs, concurrent context isolation, safe structured format, and idempotent logging initialization. Existing health/error tests remain passing.
+- Codex-run checks: `.venv/bin/pytest backend/tests -q` — 62 passed, 1 Starlette deprecation warning, 4.95s; frontend typecheck passed; ESLint passed; Node tests 5 passed; `git diff --check` passed.
+- Limitations: logs go to process stdout/stderr; no external sink, retention, alerting, or platform integration is configured (intentionally deferred). Frontend API/auth routes outside the shared protected proxy do not yet consistently propagate IDs. M1-C complete; M1-D not started. No commit/push.

@@ -9,6 +9,12 @@ import {
 import type { User } from "@/types/api";
 import { parseJsonSafe } from "@/lib/server/safe-upstream";
 
+const REQUEST_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
+function requestIdFor(request: NextRequest): string {
+  const incoming = request.headers.get("x-request-id");
+  return incoming && REQUEST_ID_RE.test(incoming) ? incoming : crypto.randomUUID();
+}
+
 export function setSessionCookie(
   response: NextResponse,
   accessToken: string,
@@ -64,23 +70,32 @@ export async function proxyAuthenticatedRequest(
   backendPath: string,
   init: RequestInit = {}
 ): Promise<NextResponse> {
+  const requestId = requestIdFor(request);
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
   if (!token) {
-    return NextResponse.json({ detail: "Authentication required" }, { status: 401 });
+    const response = NextResponse.json({ detail: "Authentication required" }, { status: 401 });
+    response.headers.set("X-Request-ID", requestId);
+    return response;
   }
 
   let upstream: Response;
   try {
-    upstream = await backendFetch(backendPath, init, token);
-  } catch {
-    return NextResponse.json(
+    const headers = new Headers(init.headers);
+    headers.set("X-Request-ID", requestId);
+    upstream = await backendFetch(backendPath, { ...init, headers }, token);
+  } catch (error) {
+    console.error(JSON.stringify({ event: "bff_upstream_unavailable", service: "synapse-web", environment: process.env.NODE_ENV ?? "development", request_id: requestId, error_category: error instanceof Error ? error.name : "UnknownError" }));
+    const response = NextResponse.json(
       { detail: "Synapse backend is unreachable. Confirm FastAPI is running." },
       { status: 502 }
     );
+    response.headers.set("X-Request-ID", requestId);
+    return response;
   }
 
   const data = await parseJsonSafe(upstream);
   const response = NextResponse.json(data, { status: upstream.status });
+  response.headers.set("X-Request-ID", requestId);
 
   if (upstream.status === 401) {
     clearSessionCookie(response, request);

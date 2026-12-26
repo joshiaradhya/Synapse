@@ -862,3 +862,21 @@ def test_email_normalization_register_and_login(client):
     )
     assert unknown.status_code == 401
     assert unknown.json()["detail"] == "Invalid email or password"
+
+
+def test_request_id_generation_and_echo(client):
+    response = client.get("/health/live")
+    assert response.headers.get("x-request-id")
+    assert len(response.headers["x-request-id"]) == 32
+
+
+def test_valid_request_id_is_preserved(client):
+    response = client.get("/health/live", headers={"x-request-id": "client.trace-42"})
+    assert response.headers["x-request-id"] == "client.trace-42"
+
+
+def test_invalid_and_oversized_request_ids_are_replaced(client):
+    for value in ("bad id", "x" * 65, "../../secret"):
+        response = client.get("/health/live", headers={"x-request-id": value})
+        assert response.headers["x-request-id"] != value
+        assert len(response.headers["x-request-id"]) == 32

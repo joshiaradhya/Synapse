@@ -200,3 +200,13 @@ For production, inject secrets through the selected hosting platform's protected
 ### Deployment-specific decisions still open
 
 Choose deployment host, trusted reverse-proxy headers, PostgreSQL endpoint/TLS policy, secret storage facility, backup ownership, and whether API/frontend are deployed together. The repository does not configure CORS or trusted-host middleware; current browser traffic uses the same-origin BFF. If direct cross-origin browser API access is later needed, define exact allowlists before enabling it.
+
+## Structured logging and request correlation (M1-C)
+
+The FastAPI process configures standard-library logging once during application initialization. Production emits one-line JSON records; development emits readable text. Request lifecycle records include timestamp, level, service, environment, event, request ID, method, route template, status and duration. Error records include an error category, not raw exception text.
+
+The API accepts `X-Request-ID` only when it matches 1–64 ASCII letters, digits, dot, underscore or hyphen. Otherwise it generates a UUID hex ID. The response returns the selected ID in `X-Request-ID`, and context-local state correlates records safely across concurrent requests. The Next.js protected BFF preserves a valid incoming ID or generates one, forwards it upstream, returns it to the client, and emits a structured server-side event only when the upstream is unreachable.
+
+Inspect local backend logs in the terminal running Uvicorn. In production, capture stdout/stderr using the chosen host's normal process log facility; no cloud logging provider is assumed or configured here.
+
+Intentionally excluded: request/response bodies, passwords, JWTs, cookies, authorization/CSRF headers, API keys, database URLs, SQL parameters, and user-authored Memory/Research/Learning/Task/AI content. Database failures record a generic category and request context only. Do not add logging of exception messages or payloads without a separate redaction review.
