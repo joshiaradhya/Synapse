@@ -617,3 +617,176 @@ def test_patch_null_value(client):
     )
 
     assert get_response.json()[0]["title"] == "Original Memory"
+
+
+def test_auth_me(client):
+    unauth = client.get("/auth/me")
+    assert unauth.status_code == 401
+
+    token = register_and_login(client, "me@example.com")
+    response = client.get(
+        "/auth/me",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["email"] == "me@example.com"
+    assert "id" in data
+    assert "password_hash" not in data
+
+
+def test_login_wrong_password(client):
+    client.post(
+        "/auth/register",
+        json={"email": "wrongpw@example.com", "password": "SecurePassword123"}
+    )
+
+    response = client.post(
+        "/auth/login",
+        data={"username": "wrongpw@example.com", "password": "WrongPassword999"}
+    )
+
+    assert response.status_code == 401
+
+
+def test_get_single_memory_and_isolation(client):
+    token_a = register_and_login(client, "single_a@example.com")
+    token_b = register_and_login(client, "single_b@example.com")
+
+    create_resp = client.post(
+        "/memory/",
+        headers={"Authorization": f"Bearer {token_a}"},
+        json={
+            "title": "User A Note",
+            "content": "Private content belonging to User A.",
+            "category": "Personal"
+        }
+    )
+    assert create_resp.status_code == 201
+    memory_id = create_resp.json()["id"]
+
+    # Owner can fetch by ID
+    owner_get = client.get(
+        f"/memory/{memory_id}",
+        headers={"Authorization": f"Bearer {token_a}"}
+    )
+    assert owner_get.status_code == 200
+    assert owner_get.json()["id"] == memory_id
+    assert owner_get.json()["is_archived"] is False
+
+    # Other user receives 404 on GET, PATCH, DELETE
+    other_headers = {"Authorization": f"Bearer {token_b}"}
+    assert client.get(f"/memory/{memory_id}", headers=other_headers).status_code == 404
+    assert client.patch(
+        f"/memory/{memory_id}",
+        headers=other_headers,
+        json={"title": "Hijacked"}
+    ).status_code == 404
+    assert client.delete(f"/memory/{memory_id}", headers=other_headers).status_code == 404
+
+    # Nonexistent ID returns 404
+    assert client.get(
+        "/memory/99999",
+        headers={"Authorization": f"Bearer {token_a}"}
+    ).status_code == 404
+
+
+def test_memory_archive_and_filter(client):
+    token = register_and_login(client, "archive@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    m1 = client.post(
+        "/memory/",
+        headers=headers,
+        json={"title": "Active Memory", "content": "Still relevant today.", "category": "Notes"}
+    ).json()
+    m2 = client.post(
+        "/memory/",
+        headers=headers,
+        json={"title": "Old Memory", "content": "Ready to be archived.", "category": "Notes"}
+    ).json()
+
+    assert m1["is_archived"] is False
+    assert m2["is_archived"] is False
+
+    patch_resp = client.patch(
+        f"/memory/{m2['id']}",
+        headers=headers,
+        json={"is_archived": True}
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.json()["is_archived"] is True
+
+    # Default returns both
+    all_items = client.get("/memory/", headers=headers).json()
+    assert len(all_items) == 2
+
+    # Active only
+    active_items = client.get("/memory/?is_archived=false", headers=headers).json()
+    assert [m["id"] for m in active_items] == [m1["id"]]
+
+    # Archived only
+    archived_items = client.get("/memory/?is_archived=true", headers=headers).json()
+    assert [m["id"] for m in archived_items] == [m2["id"]]
+
+
+def test_memory_category_validation(client):
+    token = register_and_login(client, "catval@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    empty_cat = client.post(
+        "/memory/",
+        headers=headers,
+        json={"title": "Valid Title", "content": "Valid content here.", "category": ""}
+    )
+    assert empty_cat.status_code == 422
+
+    too_long_cat = client.post(
+        "/memory/",
+        headers=headers,
+        json={"title": "Valid Title", "content": "Valid content here.", "category": "x" * 51}
+    )
+    assert too_long_cat.status_code == 422
+
+    valid = client.post(
+        "/memory/",
+        headers=headers,
+        json={"title": "Valid Title", "content": "Valid content here.", "category": "x" * 50}
+    )
+    assert valid.status_code == 201
+
+
+def test_memory_patch_rejects_null_is_archived(client):
+    token = register_and_login(client, "nullarch@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    memory_id = client.post(
+        "/memory/",
+        headers=headers,
+        json={"title": "Keep Active", "content": "Should not accept null archive flag.", "category": "Notes"}
+    ).json()["id"]
+
+    resp = client.patch(
+        f"/memory/{memory_id}",
+        headers=headers,
+        json={"is_archived": None}
+    )
+    assert resp.status_code == 422
+
+
+def test_openapi_has_no_duplicate_health_warning(client):
+    import warnings
+    from backend.app.main import app
+
+    app.openapi_schema = None
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        schema = app.openapi()
+
+    assert "/health" in schema["paths"]
+    assert "/auth/me" in schema["paths"]
+    assert "/memory/{memory_id}" in schema["paths"]
+    assert "get" in schema["paths"]["/memory/{memory_id}"]
+    dup_warnings = [w for w in caught if "Duplicate Operation ID" in str(w.message)]
+    assert dup_warnings == []

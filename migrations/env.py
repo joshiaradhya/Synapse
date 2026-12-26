@@ -4,8 +4,16 @@ from logging.config import fileConfig
 from alembic import context
 
 from backend.app.database import engine
+from backend.app.models import (  # noqa: F401
+    ActivityEvent,
+    Goal,
+    KnowledgeCollection,
+    KnowledgeEntry,
+    Memory,
+    Task,
+    User,
+)
 from backend.app.models.base import Base
-from backend.app.models.memory import Memory
 
 
 # Alembic configuration

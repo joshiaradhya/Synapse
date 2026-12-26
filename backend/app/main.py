@@ -1,6 +1,5 @@
 from fastapi import FastAPI
-from backend.app.routers import memory
-from backend.app.routers import auth
+from backend.app.routers import activity, auth, goals, knowledge, memory, tasks
 
 app = FastAPI(
     title="Synapse API",
@@ -8,8 +7,12 @@ app = FastAPI(
     version="0.1.0"
 )
 
-app.include_router(memory.router)
 app.include_router(auth.router)
+app.include_router(memory.router)
+app.include_router(knowledge.router)
+app.include_router(goals.router)
+app.include_router(tasks.router)
+app.include_router(activity.router)
 
 @app.get("/")
 def welcome():
@@ -17,7 +20,7 @@ def welcome():
         "message": "Welcome to Synapse"
     }
 
-@app.get("/health")
+@app.get("/health", tags=["System"])
 def health_check():
     return {
         "status": "healthy",
@@ -29,11 +32,4 @@ def about():
     return {
         "name": "Synapse",
         "purpose": "Personal Intelligence System"
-    }
-
-@app.get("/health", tags=["System"])
-def health_check():
-    return {
-        "status": "healthy",
-        "application": "Synapse API"
     }

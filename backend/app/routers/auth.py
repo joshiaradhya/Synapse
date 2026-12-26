@@ -15,7 +15,8 @@ from backend.app.schemas.user import (
 from backend.app.security import (
     hash_password,
     verify_password,
-    create_access_token
+    create_access_token,
+    get_current_user
 )
 
 
@@ -128,3 +129,14 @@ def login_user(
         "access_token": access_token,
         "token_type": "bearer"
     }
+
+
+# ME — Retrieve currently authenticated user profile
+@router.get(
+    "/me",
+    response_model=UserResponse
+)
+def read_current_user(
+    current_user: User = Depends(get_current_user)
+):
+    return current_user

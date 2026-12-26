@@ -22,3 +22,19 @@ def test_invalid_short_title():
             content="I am learning FastAPI",
             category="Learning"
         )
+
+
+def test_invalid_category_bounds():
+    with pytest.raises(ValidationError):
+        MemoryCreate(
+            title="Learning Python",
+            content="I am learning FastAPI",
+            category=""
+        )
+
+    with pytest.raises(ValidationError):
+        MemoryCreate(
+            title="Learning Python",
+            content="I am learning FastAPI",
+            category="a" * 51
+        )

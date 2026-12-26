@@ -1,6 +1,6 @@
 import pytest
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -8,9 +8,16 @@ from fastapi.testclient import TestClient
 
 from backend.app.main import app
 from backend.app.database import get_db
-from backend.app.models.base import Base
-from backend.app.models.user import User
-from backend.app.models.memory import Memory
+from backend.app.models import (  # noqa: F401
+    ActivityEvent,
+    Base,
+    Goal,
+    KnowledgeCollection,
+    KnowledgeEntry,
+    Memory,
+    Task,
+    User,
+)
 
 
 # Create an in-memory SQLite database
@@ -21,6 +28,13 @@ test_engine = create_engine(
     connect_args={"check_same_thread": False},
     poolclass=StaticPool
 )
+
+
+@event.listens_for(test_engine, "connect")
+def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record):
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
 
 TestingSessionLocal = sessionmaker(
     bind=test_engine,

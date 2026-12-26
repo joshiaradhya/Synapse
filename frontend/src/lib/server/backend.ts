@@ -1,0 +1,120 @@
+import { cookies } from "next/headers";
+import { NextResponse, type NextRequest } from "next/server";
+import {
+  getBackendBaseUrl,
+  getJwtMaxAgeSeconds,
+  isProduction,
+  SESSION_COOKIE_NAME,
+} from "@/lib/server/config";
+import type { User } from "@/types/api";
+
+export function setSessionCookie(response: NextResponse, accessToken: string): void {
+  const maxAge = getJwtMaxAgeSeconds(accessToken);
+  response.cookies.set({
+    name: SESSION_COOKIE_NAME,
+    value: accessToken,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isProduction(),
+    path: "/",
+    maxAge,
+  });
+}
+
+export function clearSessionCookie(response: NextResponse): void {
+  response.cookies.set({
+    name: SESSION_COOKIE_NAME,
+    value: "",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isProduction(),
+    path: "/",
+    maxAge: 0,
+  });
+}
+
+export async function backendFetch(
+  path: string,
+  init: RequestInit = {},
+  token?: string
+): Promise<Response> {
+  const url = `${getBackendBaseUrl()}${path}`;
+  const headers = new Headers(init.headers);
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  return fetch(url, {
+    ...init,
+    headers,
+    cache: "no-store",
+  });
+}
+
+/** Parse FastAPI JSON response or return a safe generic error payload. */
+export async function parseJsonSafe(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { detail: text };
+  }
+}
+
+/** Forward a protected BFF request with the HttpOnly session cookie as Bearer JWT. */
+export async function proxyAuthenticatedRequest(
+  request: NextRequest,
+  backendPath: string,
+  init: RequestInit = {}
+): Promise<NextResponse> {
+  const token = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) {
+    return NextResponse.json({ detail: "Authentication required" }, { status: 401 });
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await backendFetch(backendPath, init, token);
+  } catch {
+    return NextResponse.json(
+      { detail: "Synapse backend is unreachable. Confirm FastAPI is running." },
+      { status: 502 }
+    );
+  }
+
+  const data = await parseJsonSafe(upstream);
+  const response = NextResponse.json(data, { status: upstream.status });
+
+  if (upstream.status === 401) {
+    clearSessionCookie(response);
+  }
+
+  return response;
+}
+
+/** Server Component helper: validate current session against FastAPI GET /auth/me. */
+export async function getServerSessionUser(): Promise<User | null> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  if (!token) return null;
+
+  try {
+    const response = await backendFetch("/auth/me", { method: "GET" }, token);
+    if (!response.ok) return null;
+    const data = (await response.json()) as User;
+    if (typeof data?.id === "number" && typeof data?.email === "string") {
+      return data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function parsePositiveIntId(raw: string): number | null {
+  if (!/^\d+$/.test(raw)) return null;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return null;
+  return parsed;
+}

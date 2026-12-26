@@ -1,5 +1,4 @@
-
-import os
+from backend.app.config import settings
 import jwt
 
 from datetime import datetime, timedelta, timezone
@@ -25,15 +24,9 @@ oauth2_scheme = OAuth2PasswordBearer(
 
 # Create JWT access token
 def create_access_token(user_id: int) -> str:
-    secret_key = os.getenv("JWT_SECRET_KEY")
-
-    if not secret_key:
-        raise RuntimeError("JWT_SECRET_KEY is not configured")
-
-    algorithm = os.getenv("JWT_ALGORITHM", "HS256")
-    expires_minutes = int(
-        os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
-    )
+    secret_key = settings.jwt_secret_key
+    algorithm = settings.jwt_algorithm
+    expires_minutes = settings.access_token_expire_minutes
 
     if expires_minutes <= 0:
         raise RuntimeError("Token expiration must be positive")
@@ -60,12 +53,8 @@ def get_current_user(
     db: Session = Depends(get_db)
 ) -> User:
 
-    secret_key = os.getenv("JWT_SECRET_KEY")
-
-    if not secret_key:
-        raise RuntimeError("JWT_SECRET_KEY is not configured")
-
-    algorithm = os.getenv("JWT_ALGORITHM", "HS256")
+    secret_key = settings.jwt_secret_key
+    algorithm = settings.jwt_algorithm
 
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

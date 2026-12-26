@@ -1,0 +1,97 @@
+/* Synapse Design Tokens — Extracted from Stitch DESIGN.md & tailwind.config.js */
+
+:root {
+  /* Semantic functional colors */
+  --color-success: #166534;
+  --color-on-success: #ffffff;
+  --color-success-tint: #10b981;
+  --color-warning: #92400e;
+  --color-on-warning: #ffffff;
+  --color-warning-tint: #f59e0b;
+
+  /* Light theme palette (default when .dark is absent) */
+  --color-primary: #4231cf;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #5b4fe8;
+  --color-on-primary-container: #e8e4ff;
+
+  --color-secondary: #0058be;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #2170e4;
+  --color-on-secondary-container: #fefcff;
+
+  --color-tertiary: #843a00;
+  --color-on-tertiary: #ffffff;
+  --color-tertiary-container: #aa4c00;
+  --color-on-tertiary-container: #ffe2d3;
+
+  --color-error: #ba1a1a;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #93000a;
+
+  --color-background: #faf8fe;
+  --color-on-background: #1a1b20;
+  --color-surface: #faf8fe;
+  --color-surface-dim: #dbd9df;
+  --color-surface-bright: #faf8fe;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #f4f3f9;
+  --color-surface-container: #efedf3;
+  --color-surface-container-high: #e9e7ed;
+  --color-surface-container-highest: #e3e2e7;
+  --color-on-surface: #1a1b20;
+  --color-surface-variant: #e4e0f4;
+  --color-on-surface-variant: #464555;
+
+  --color-outline: #777586;
+  --color-outline-variant: #c8c4d8;
+
+  --color-inverse-surface: #2f3035;
+  --color-inverse-on-surface: #f2f0f6;
+  --color-inverse-primary: #c4c0ff;
+}
+
+.dark {
+  /* Minimalist Technical Dark-First palette */
+  --color-primary: #c4c0ff;
+  --color-on-primary: #2200a3;
+  --color-primary-container: #5b4fe8;
+  --color-on-primary-container: #e8e4ff;
+
+  --color-secondary: #adc6ff;
+  --color-on-secondary: #002e6a;
+  --color-secondary-container: #0566d9;
+  --color-on-secondary-container: #e6ecff;
+
+  --color-tertiary: #ffb68e;
+  --color-on-tertiary: #532200;
+  --color-tertiary-container: #aa4c00;
+  --color-on-tertiary-container: #ffe2d3;
+
+  --color-error: #ffb4ab;
+  --color-on-error: #690005;
+  --color-error-container: #93000a;
+  --color-on-error-container: #ffdad6;
+
+  --color-background: #121317;
+  --color-on-background: #e3e2e7;
+  --color-surface: #121317;
+  --color-surface-dim: #121317;
+  --color-surface-bright: #38393d;
+  --color-surface-container-lowest: #0d0e12;
+  --color-surface-container-low: #1a1b20;
+  --color-surface-container: #1f1f24;
+  --color-surface-container-high: #292a2e;
+  --color-surface-container-highest: #343439;
+  --color-on-surface: #e3e2e7;
+  --color-surface-variant: #464555;
+  --color-on-surface-variant: #c8c4d8;
+
+  --color-outline: #918fa1;
+  --color-outline-variant: #32333b;
+
+  --color-inverse-surface: #e3e2e7;
+  --color-inverse-on-surface: #2f3035;
+  --color-inverse-primary: #5244de;
+}
