@@ -124,6 +124,8 @@ def test_service_returns_existing_execution_for_same_idempotency_key(db_session)
     db_session.commit()
 
     assert first.id == second.id
+    assert first.run_sequence == second.run_sequence == 1
+    assert automation.run_sequence == 1
     assert db_session.query(AutomationExecution).count() == 1
 
 
@@ -207,11 +209,13 @@ def test_service_rejects_disabled_and_unimplemented_triggers(db_session):
     ("current", "next_status"),
     [
         ("queued", "running"),
+        ("queued", "failed"),
         ("queued", "cancelled"),
         ("running", "succeeded"),
         ("running", "retrying"),
         ("running", "queued"),
         ("retrying", "running"),
+        ("retrying", "failed"),
     ],
 )
 def test_execution_transition_validator_accepts_legal_transitions(current, next_status):

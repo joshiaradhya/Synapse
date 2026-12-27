@@ -8,6 +8,7 @@ import {
 } from "@/lib/server/config";
 import type { User } from "@/types/api";
 import { parseJsonSafe } from "@/lib/server/safe-upstream";
+import { safeExecutionResponseHeaders } from "@/lib/server/automation-idempotency";
 
 const REQUEST_ID_RE = /^[A-Za-z0-9._-]{1,64}$/;
 function requestIdFor(request: NextRequest): string {
@@ -96,6 +97,11 @@ export async function proxyAuthenticatedRequest(
   const data = await parseJsonSafe(upstream);
   const response = NextResponse.json(data, { status: upstream.status });
   response.headers.set("X-Request-ID", requestId);
+  for (const [name, value] of Object.entries(safeExecutionResponseHeaders(
+    upstream.headers.get("location"), upstream.headers.get("idempotency-replayed")
+  ))) {
+    response.headers.set(name, value);
+  }
 
   if (upstream.status === 401) {
     clearSessionCookie(response, request);

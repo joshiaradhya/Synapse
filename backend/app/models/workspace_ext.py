@@ -2,6 +2,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -22,6 +23,7 @@ class Automation(Base):
     __table_args__ = (
         UniqueConstraint("id", "user_id", name="uq_automations_id_user_id"),
         CheckConstraint("definition_version >= 1", name="ck_automations_definition_version_positive"),
+        CheckConstraint("run_sequence >= 0", name="ck_automations_run_sequence_nonnegative"),
         CheckConstraint(
             "trigger_type IN ('manual', 'memory_created', 'task_completed', 'knowledge_created', 'schedule_planned')",
             name="ck_automations_trigger_type",
@@ -50,6 +52,9 @@ class Automation(Base):
     action_label: Mapped[str | None] = mapped_column(String(180), nullable=True)
     definition_version: Mapped[int] = mapped_column(
         Integer, default=1, server_default="1", nullable=False
+    )
+    run_sequence: Mapped[int] = mapped_column(
+        BigInteger, default=0, server_default="0", nullable=False
     )
     is_enabled: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default="true", nullable=False

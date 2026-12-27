@@ -1,6 +1,6 @@
 # M2-C3 — Durable Execution Enqueue API Contract
 
-Status: approved design. This document defines the future enqueue and read contracts; it does not activate queueing. The synchronous manual-run route remains available and unchanged. No execution may be accepted while a compatible worker is not positively ready.
+Status: approved contract, implemented behind worker readiness. The synchronous manual-run route remains available and unchanged. Enqueue remains fail-closed and must not accept execution without a fresh compatible worker.
 
 ## Scope and route separation
 

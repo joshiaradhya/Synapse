@@ -21,7 +21,8 @@ def normalize_request_id(value: str | None) -> str | None:
 class ContextFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         record.request_id = request_id_var.get()
-        record.service = SERVICE_NAME
+        if not getattr(record, "service", None):
+            record.service = SERVICE_NAME
         record.environment = settings.environment
         return True
 
@@ -36,7 +37,11 @@ class JsonFormatter(logging.Formatter):
             "event": getattr(record, "event", record.getMessage()),
             "request_id": getattr(record, "request_id", request_id_var.get()),
         }
-        for field in ("method", "route", "status_code", "duration_ms", "error_category"):
+        for field in (
+            "method", "route", "status_code", "duration_ms", "error_category",
+            "worker_id", "execution_id", "attempt_number", "schema_revision",
+            "registry_version", "supported_actions", "active_count", "execution_status",
+        ):
             value = getattr(record, field, None)
             if value is not None:
                 payload[field] = value
@@ -45,8 +50,14 @@ class JsonFormatter(logging.Formatter):
 
 class DevelopmentFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        fields = [f"request_id={getattr(record, 'request_id', request_id_var.get())}"]
-        for field in ("method", "route", "status_code", "duration_ms", "error_category"):
+        fields = [
+            f"service={getattr(record, 'service', SERVICE_NAME)}",
+            f"request_id={getattr(record, 'request_id', request_id_var.get())}",
+        ]
+        for field in (
+            "method", "route", "status_code", "duration_ms", "error_category",
+            "worker_id", "execution_id", "attempt_number",
+        ):
             value = getattr(record, field, None)
             if value is not None:
                 fields.append(f"{field}={value}")

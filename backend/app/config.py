@@ -29,6 +29,18 @@ class Settings(BaseSettings):
     cookie_secure: bool | None = None
     frontend_origin: str | None = None
 
+    # The worker is a separate, opt-in process using this bounded policy.
+    worker_concurrency: int = 2
+    worker_poll_seconds: float = 1.0
+    worker_poll_max_seconds: float = 5.0
+    worker_lease_seconds: int = 60
+    worker_heartbeat_seconds: int = 20
+    worker_readiness_stale_seconds: int = 60
+    worker_action_timeout_seconds: int = 30
+    worker_retry_base_seconds: int = 5
+    worker_retry_max_seconds: int = 300
+    worker_shutdown_grace_seconds: int = 30
+
     # Pydantic Settings configuration
     model_config = SettingsConfigDict(
         env_file=ENV_FILE if os.environ.get("ENVIRONMENT", "development").lower() != "production" else None,
@@ -48,6 +60,22 @@ class Settings(BaseSettings):
             raise ValueError("ACCESS_TOKEN_EXPIRE_MINUTES must be positive")
         if self.jwt_algorithm != "HS256":
             raise ValueError("JWT_ALGORITHM must be HS256")
+        if not 1 <= self.worker_concurrency <= 10:
+            raise ValueError("WORKER_CONCURRENCY must be between 1 and 10")
+        if not 0.1 <= self.worker_poll_seconds <= self.worker_poll_max_seconds <= 60:
+            raise ValueError("Worker poll intervals must be ordered and between 0.1 and 60 seconds")
+        if not 10 <= self.worker_lease_seconds <= 600:
+            raise ValueError("WORKER_LEASE_SECONDS must be between 10 and 600")
+        if not 1 <= self.worker_heartbeat_seconds < self.worker_lease_seconds:
+            raise ValueError("WORKER_HEARTBEAT_SECONDS must be positive and shorter than the lease")
+        if not self.worker_heartbeat_seconds < self.worker_readiness_stale_seconds <= 1800:
+            raise ValueError("WORKER_READINESS_STALE_SECONDS must exceed heartbeat and be at most 1800")
+        if not 1 <= self.worker_action_timeout_seconds < self.worker_lease_seconds:
+            raise ValueError("WORKER_ACTION_TIMEOUT_SECONDS must be positive and shorter than the lease")
+        if not 1 <= self.worker_retry_base_seconds <= self.worker_retry_max_seconds <= 3600:
+            raise ValueError("Worker retry delays must be ordered and no greater than one hour")
+        if not 1 <= self.worker_shutdown_grace_seconds <= 600:
+            raise ValueError("WORKER_SHUTDOWN_GRACE_SECONDS must be between 1 and 600")
         if self.frontend_origin is not None:
             from urllib.parse import urlsplit
             parsed = urlsplit(self.frontend_origin)

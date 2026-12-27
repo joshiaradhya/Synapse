@@ -1,7 +1,7 @@
-"""Transactional service foundations for durable automation executions.
+"""Transactional durable execution creation, idempotency, and state validation.
 
-This module creates durable execution records but does not claim or execute them.
-The worker and its lease lifecycle are intentionally implemented in later M2 work.
+Worker claims, leases, action processing, retries, and recovery live in
+``automation_worker``; this service owns execution record creation.
 """
 
 from datetime import datetime, timezone
@@ -55,9 +55,9 @@ class InvalidExecutionTransition(ExecutionServiceError):
 
 
 LEGAL_TRANSITIONS: dict[str, frozenset[str]] = {
-    "queued": frozenset({"running", "cancelled"}),
+    "queued": frozenset({"running", "failed", "cancelled"}),
     "running": frozenset({"queued", "retrying", "succeeded", "failed", "cancelled"}),
-    "retrying": frozenset({"running", "cancelled"}),
+    "retrying": frozenset({"running", "failed", "cancelled"}),
     "succeeded": frozenset(),
     "failed": frozenset(),
     "cancelled": frozenset(),
@@ -95,6 +95,24 @@ def create_automation_execution(
     idempotency_key: str,
     max_attempts: int = DEFAULT_MAX_ATTEMPTS,
 ) -> AutomationExecution:
+    execution, _ = get_or_create_automation_execution(
+        db,
+        user_id=user_id,
+        automation_id=automation_id,
+        idempotency_key=idempotency_key,
+        max_attempts=max_attempts,
+    )
+    return execution
+
+
+def get_or_create_automation_execution(
+    db: Session,
+    *,
+    user_id: int,
+    automation_id: int,
+    idempotency_key: str,
+    max_attempts: int = DEFAULT_MAX_ATTEMPTS,
+) -> tuple[AutomationExecution, bool]:
     """Create or return one user-scoped queued execution in the caller's transaction.
 
     The database unique constraint remains the concurrency boundary. This function
@@ -110,6 +128,7 @@ def create_automation_execution(
     automation = db.scalar(
         select(Automation)
         .where(Automation.id == automation_id, Automation.user_id == user_id)
+        .execution_options(populate_existing=True)
         .with_for_update()
     )
     if automation is None:
@@ -123,7 +142,7 @@ def create_automation_execution(
         )
     )
     if existing is not None:
-        return existing
+        return existing, True
 
     if not automation.is_enabled:
         raise ExecutionServiceError(ExecutionErrorCategory.AUTOMATION_DISABLED)
@@ -135,12 +154,14 @@ def create_automation_execution(
     except AutomationActionError:
         raise ExecutionServiceError(ExecutionErrorCategory.UNSUPPORTED_ACTION) from None
     now = datetime.now(timezone.utc)
+    automation.run_sequence += 1
     execution = AutomationExecution(
         user_id=user_id,
         automation_id=automation.id,
         status="queued",
         trigger_type=automation.trigger_type,
         definition_version=automation.definition_version,
+        run_sequence=automation.run_sequence,
         idempotency_key=normalized_key,
         triggered_at=now,
         created_at=now,
@@ -155,7 +176,7 @@ def create_automation_execution(
         with db.begin_nested():
             db.add(execution)
             db.flush()
-        return execution
+        return execution, False
     except IntegrityError:
         existing = db.scalar(
             select(AutomationExecution).where(
@@ -165,5 +186,6 @@ def create_automation_execution(
             )
         )
         if existing is not None:
-            return existing
+            automation.run_sequence -= 1
+            return existing, True
         raise

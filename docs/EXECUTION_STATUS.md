@@ -209,3 +209,110 @@ This acceptance is for the Phase 5 MVP scope and relies on the user-run host and
 - Added registry tests for valid action configurations, unknown/unavailable actions, task/activity effects, caller-owned transaction behavior, legacy response behavior, and an injected failure proving task/activity plus `last_status`/`last_run_at` are rolled back. Existing ownership checks and Phase 5 behavior remain covered. No model/schema/migration, frontend, enqueue, worker, lease, or scheduler changes were made.
 - Codex-run focused tests: `.venv/bin/pytest backend/tests/test_automation_actions.py backend/tests/test_automation_execution_service.py -q` — 39 passed, 1 Starlette deprecation warning, 0.45s. Full backend suite: `.venv/bin/pytest backend/tests -q` — 111 passed, 1 Starlette deprecation warning, 3.25s. `git diff --check` — passed. Alembic checks were not run because this milestone changed no model or schema.
 - M2-C2 is implemented. Durable enqueue activation remains coordinated with M2-D; no worker responsibilities or frontend contract changes were introduced. No commit or push.
+
+## Phase 6 M2-D — Durable Automation Worker (implementation present; acceptance blocked)
+
+### Implemented work
+- Added the PostgreSQL worker registry model and migration `e2a6d94b7c31` (parent `d4e7b91c62a0`), with `starting`, `ready`, and `draining` lifecycle, database-generated heartbeat values, supported action capabilities, schema/action registry versions, and a readiness index.
+- Added shared monotonic run ordering in migration `f3b7a1e9c420` (parent `e2a6d94b7c31`): `automations.run_sequence` and `automation_executions.run_sequence`, deterministic backfill, unique per-automation execution sequence, and checks. Legacy synchronous `/run` allocates the sequence in its existing transaction; new durable idempotency intents allocate one sequence and replays do not.
+- Added migration `b6a4e2d9c710` (parent `f3b7a1e9c420`) enforcing `attempt_count <= max_attempts`. Current Alembic head is `b6a4e2d9c710`.
+- Added a separate worker entry point (`.venv/bin/python -m backend.app.worker`). It does not start from FastAPI and does not apply migrations. It validates database/schema/action compatibility before reporting ready, heartbeats the registry, stops claiming when draining, and leaves unfinished leases for recovery after shutdown grace.
+- Added bounded `FOR UPDATE SKIP LOCKED` claim service, ordered row locks (worker registry → automation → execution → attempt), atomic attempt creation, database-clock lease/recovery operations, lease fencing, stale attempt abandonment, bounded retries, disabled-automation cancellation, and shared allowlisted task/activity execution. Action effects and successful execution state commit together. Legacy summary writes are guarded by the shared run sequence.
+- Added fail-closed `POST /automations/{automation_id}/executions` with UUID idempotency, saved-definition snapshots, `202` for new rows, `200` plus `Idempotency-Replayed: true` for replays, and `503` with no insert if a ready compatible worker cannot be confirmed. Existing synchronous `/run` response behavior remains unchanged. BFF forwards only a validated idempotency key for the exact execution route; no execution-history UI/API was added.
+- Added PostgreSQL-only tests marked `postgres`, a guarded `SYNAPSE_TEST_DATABASE_URL` fixture, CI PostgreSQL 17 integration invocation, worker settings in `.env.example`, and worker/test operation instructions in `docs/DEVELOPMENT_GUIDE.md`. Existing M2-A architecture/data model documents were retained and extended with implementation addenda; the pre-existing uncommitted Phase 6 plan changes were retained.
+
+### Codex-run verification in this environment
+- `.venv/bin/pytest backend/tests -q` — **121 passed, 19 skipped, 1 Starlette deprecation warning, 21.10 seconds**. The skipped tests are the PostgreSQL-marked integration cases because `SYNAPSE_TEST_DATABASE_URL` is not configured; therefore they did not prove PostgreSQL locking or concurrency behavior.
+- `.venv/bin/python -m compileall -q backend/app backend/tests` — passed.
+- `.venv/bin/alembic history` and `.venv/bin/alembic heads` — passed; `b6a4e2d9c710` is the sole head.
+- `.venv/bin/alembic upgrade d4e7b91c62a0:head --sql` — passed as offline PostgreSQL SQL generation (91 lines). No live upgrade or `alembic check` was run.
+- `npm --prefix frontend run typecheck` — passed.
+- `npm --prefix frontend run lint` — passed.
+- `node --experimental-strip-types --test frontend/tests/*.test.mjs` — **8 passed, 0 failed**. Node emitted module-type performance warnings for TypeScript test imports; no test failures.
+- `git diff --check` — passed.
+
+### Blockers and remaining acceptance work
+- The mandatory PostgreSQL 17 integration suite was explicitly attempted with `.venv/bin/python -m pytest backend/tests/postgres -m postgres -q` and reported **19 skipped, 0 executed** because `SYNAPSE_TEST_DATABASE_URL` is unset. `docker ps` was attempted, but the sandbox denied access to the local Docker socket (`permission denied while trying to connect to ... docker.sock`); there is no approved disposable PostgreSQL endpoint available here. Do not interpret the skips as successful PostgreSQL tests.
+- Before M2-D acceptance, run the PostgreSQL 17 suite against a disposable database named for test/CI/verify/integration using `SYNAPSE_TEST_DATABASE_URL`, and run a fresh migration upgrade, `alembic check`, downgrade/re-upgrade as appropriate, and the suite against that migrated database. The test fixture itself creates schema from metadata and is not a migration test.
+- CI workflow changes are present but no hosted GitHub Actions run was observed. Confirm the PostgreSQL job actually executes and passes; local SQLite success is insufficient.
+- Worker process startup/shutdown, crash/restart, database outage/reconnect, lock-order races, concurrent same-key API requests, disable-versus-action race, older durable completion after a newer synchronous run, and the full D1–D6 PostgreSQL acceptance matrix remain unverified until that suite runs. No claim is made that M2-D is complete or delivery-ready.
+- Existing automation hard deletion was not changed; durable history can make a delete fail under existing restrictive foreign keys. An archive/delete policy remains a prerequisite for a later history workflow. No M2-E APIs, user-facing retry/cancel, scheduled/event triggers, or new action types were added.
+- No commit or push was made.
+
+### M2-D PostgreSQL regression follow-up
+- Fixed the worker readiness action predicate to use PostgreSQL JSONB containment (`@>`) explicitly while retaining a JSON-aware SQLite `json_each` predicate. The readiness query still requests `FOR SHARE`. Added dialect-compilation regression tests that reject `LIKE` behavior.
+- Fixed the session-loss test to keep the target session checked out in an open transaction, obtain the terminator PID from a second session, assert the backend PIDs differ, terminate the target, and verify its next query fails.
+- Codex-run focused predicate tests: 2 passed. Focused PostgreSQL selection: 5 skipped, 14 deselected because `SYNAPSE_TEST_DATABASE_URL` is unavailable. Complete PostgreSQL suite: 19 skipped for the same reason. Complete backend suite after the final test edit: 123 passed, 19 skipped, 1 Starlette deprecation warning, 3.92 seconds. `compileall` and `git diff --check` passed.
+- PostgreSQL 17 readiness/enqueue/session-loss behavior remains unverified in this environment; no disposable database URL was configured. No migrations or schema were changed.
+
+### M2-D recovery-test identity-map correction
+- Root cause: the session-loss test updated lease timestamps with SQL and committed, but reused `pg_db`, whose SQLAlchemy identity map still held the execution object with its original future `lease_expires_at`. Recovery's DB candidate scan found the row, then its ORM execution lookup returned that cached object; the `execution.lease_expires_at >= now` guard therefore returned `False` before inspecting the attempt. The runtime recovery loop creates a fresh session, so this was test setup, not a production recovery predicate defect.
+- Corrected the test setup with `pg_db.expire_all()` after the lease update commit, so recovery evaluates the committed expired values. The test still confirms a distinct terminator connection, target-session failure, stale-attempt recovery, and a second claim.
+- Codex-run focused PostgreSQL selection: 5 skipped, 14 deselected; full PostgreSQL suite: 19 skipped, because `SYNAPSE_TEST_DATABASE_URL` is not configured in this environment. Full backend suite: 123 passed, 19 skipped, 1 Starlette deprecation warning, 3.63 seconds. `compileall` and `git diff --check` passed.
+- The corrected session-loss test has not been executed against PostgreSQL here. No production recovery code, migrations, or schema were changed.
+
+## M2-D Final Read-Only Audit and Host Verification
+
+### Latest user-run verification (supersedes the earlier local PostgreSQL skips)
+- Focused session-loss test: **1 passed**.
+- Focused PostgreSQL selection: **5 passed, 14 deselected**.
+- Complete PostgreSQL 17 integration suite: **19 passed**.
+- Complete backend suite: **142 passed**.
+- One existing Starlette deprecation warning.
+- `git diff --check`: passed.
+- These results were supplied by the user and are not Codex-run results. Earlier Codex runs that skipped PostgreSQL cases accurately describe the earlier sandbox state only; they are superseded for current suite evidence by this host-run result.
+
+### Audit findings and remaining gates
+- **Medium — recovery sweep liveness:** `recover_one_expired()` selects only the oldest expired candidate. If its automation, execution, or attempt row is locked, `SKIP LOCKED` yields no row and the function returns `False`; the worker loop treats that as “no more work” and breaks the sweep. Other expired executions are deferred while the same candidate remains locked. This is a concrete contention/liveness defect. A bounded scan that continues past locked candidates and a competing-sweeper regression test are needed before calling recovery fully robust. No application code or tests were changed during this read-only audit.
+- **Coverage gap — race cases:** the PostgreSQL suite covers sequential disable-before-action and summary ordering by manually advancing `run_sequence`, but does not exercise a concurrent disable-versus-action race or a real synchronous `/run` racing/completing against durable execution. It also lacks a competing recovery-sweeper test and a full worker-process start/drain/restart test. The reported 19 passing tests do not cover those cases.
+- **Migration evidence gap:** the PostgreSQL test fixture builds schema from model metadata and writes the expected Alembic revision marker; it does not test the M2-D migrations. Offline SQL generation was previously recorded, but no current user-run disposable-database upgrade, downgrade/re-upgrade, or `alembic check` result was provided. The CI workflow contains those commands, but no hosted GitHub Actions result is claimed.
+- **Low — stale source documentation:** the module docstring in `backend/app/services/automation_execution.py` still says worker claiming and execution are future work, although M2-D implements them. It was not changed during this read-only audit.
+- The worktree contains untracked Python `__pycache__`/`.pyc` artifacts under `backend/app/worker/` and `backend/tests/postgres/`; exclude generated bytecode from any milestone commit. They were not removed during this audit.
+- No production deployment, hosted CI run, production capacity validation, or external-side-effect exactly-once guarantee is claimed. The implementation continues to provide at-least-once attempts; M2-E APIs, schedules, event triggers, OAuth, and notification delivery remain out of scope.
+
+### Audit verdict
+- The main implementation follows the approved separate PostgreSQL worker, readiness-gated enqueue, immutable snapshot, shared run-sequence, lock-order, lease-fencing, and M2-C3 response-contract design.
+- **M2-D is not ready for its milestone commit** until the recovery sweep liveness issue and the listed high-value concurrency/migration verification gaps are resolved. No application code, migration, test, or architecture document was changed during this audit; only this execution-status evidence was added.
+
+## M2-D Recovery Liveness Fix (implementation; PostgreSQL run pending)
+- Replaced one-candidate recovery with a bounded 32-candidate nonlocking scan. Each candidate is attempted once in that scan; lock misses roll back and continue to the next candidate while preserving Automation → Execution → Attempt order and `SKIP LOCKED`. Revalidation uses refreshed ORM state. The worker runtime performs one bounded scan per recovery sweep rather than reselecting the oldest candidate in a loop.
+- Added PostgreSQL integration regression `test_recovery_skips_locked_oldest_and_recovers_other_candidates`: it holds the oldest automation row lock in another session, checks the second execution is recovered, releases the lock, and checks the oldest execution is then recovered. Updated the execution service module docstring to reflect that worker processing now lives in the worker service.
+- Codex-run focused regression: **1 skipped** because `SYNAPSE_TEST_DATABASE_URL` is unavailable. Complete PostgreSQL suite: **20 skipped**. Full backend suite: **123 passed, 20 skipped**, 1 existing Starlette deprecation warning, 3.70 seconds. Focused JSON predicate tests: 2 passed. `compileall` and `git diff --check` passed.
+- Migration commands were not run because no disposable PostgreSQL URL is configured; no migrations or schema changed. PostgreSQL contention behavior remains unverified here.
+- Existing Python bytecode paths are ignored by `.gitignore` (`__pycache__/` and compiled `.pyc` patterns); no paths are staged. No commit or push was made.
+
+## M2-D Finalization — Codex Verification (authoritative)
+
+This section supersedes earlier M2-D statements above that PostgreSQL integration was skipped, recovery remained blocked, or the execution-service docstring was stale. It records the final implementation and checks actually run in this workspace.
+
+### Root causes resolved
+- A bounded 32-row scan alone did not guarantee fair progress: each new recovery sweep restarted at the first 32 expired rows, so a persistent lock on those rows could starve later work. Recovery now carries an ordered `(lease_expires_at, execution_id)` cursor between sweeps, scans at most 32 candidates per call, and wraps once after reaching the end. Lock misses roll back the candidate transaction state and the sweep continues; a missed row remains eligible on a later rotation. This adds no schema or migration change.
+- Durable enqueue first checks readiness against a nonlocking automation read, then takes the required worker-registry shared lock before the automation lock. An automation definition could change between those steps, making readiness reflect the old action while the immutable snapshot captured a new action. The route now rechecks the locked snapshot's action against the still-locked worker capability before commit and rolls back with `503 worker_unavailable` if unsupported.
+- The session-loss regression now asserts the terminated connection fails specifically with SQLAlchemy `OperationalError`. Recovery then abandons its stale attempt and a replacement worker identity claims attempt two.
+
+### Regression coverage added or strengthened
+- PostgreSQL tests cover an oldest locked execution with a second recoverable candidate, recovery of the original after lock release, more than 32 candidates under sustained contention with repeated cursor rotations, and two competing recovery workers recovering one execution only once.
+- PostgreSQL tests now exercise concurrent same-key HTTP enqueue (one `202`, one idempotent `200`), concurrent distinct-key HTTP enqueue (sequences 1 and 2), a definition edit between readiness and snapshot capture (fail-closed and no row), disable waiting behind an active database-only action transaction, and synchronous `/run` waiting behind durable completion with the newer run sequence remaining authoritative.
+- A PostgreSQL runtime test starts the actual worker loop, observes its registry become ready, requests drain, verifies the registry transitions to `draining`, then starts a replacement process with a new worker identity and repeats the lifecycle.
+- Existing PostgreSQL tests also cover claim exclusivity, stale lease recovery and fencing, retry bounds, disabled-before-claim cancellation, action transaction rollback, ambiguous commit, worker-session loss/restart recovery, and enqueue replay after worker drain.
+
+### Codex-run verification
+- Disposable PostgreSQL 17 was verified as `synapse_m2d_test` on host port `5433`; the test fixture and migration commands were run only against that database.
+- Focused final concurrency/recovery/worker-lifecycle selection: **10 passed**, 1 existing Starlette deprecation warning, 1.19 seconds.
+- Complete PostgreSQL integration suite (final rerun): **28 passed**, 1 existing Starlette deprecation warning, 2.50 seconds.
+- Complete backend suite (final rerun) with all `POSTGRES_*` settings and `SYNAPSE_TEST_DATABASE_URL` explicitly pointed at the disposable PostgreSQL 17 database: **151 passed**, 1 existing Starlette deprecation warning, 6.24 seconds. No PostgreSQL test was skipped.
+- Fresh Alembic migration verification on the disposable database: `alembic upgrade head` succeeded from an empty schema to `b6a4e2d9c710`; `alembic check` reported no new upgrade operations; downgrade to `d4e7b91c62a0` and re-upgrade to head both succeeded; a final `alembic check` succeeded. After the final test run, a fresh `upgrade head` and `alembic check` succeeded again. Live schema inspection confirmed PostgreSQL JSONB `supported_actions`, the expected execution/attempt constraints and indexes, and final revision `b6a4e2d9c710`.
+- `.venv/bin/python -m compileall -q backend/app backend/tests migrations` — passed.
+- Frontend `npm run typecheck` — passed; `npm run lint` — passed; `node --test tests/*.test.mjs` — **8 passed, 0 failed**. Node emitted existing module-type performance warnings for TypeScript imports.
+- Default `npm run build` could not complete in this environment: the first attempt could not fetch the existing Google Fonts; the network-enabled retry reached Turbopack but failed because the sandbox denied its local port operation (`Operation not permitted`). `npx next build --webpack` then completed successfully, including TypeScript and generation of all 14 static pages. The package build script and typography were not changed.
+- `git diff --check` — passed. `__pycache__` and `.pyc` are ignored by Git; no generated bytecode is staged.
+
+### Scope, limitations, and repository state
+- No M2-E execution history/detail/attempt API, new action, scheduler, notification delivery, OAuth, or unrelated frontend feature was added. Existing synchronous `/run` remains synchronous. At-least-once worker attempts are implemented; exactly-once external side effects are not claimed.
+- CI configuration is present, but no hosted GitHub Actions run was observed. No production deployment, production capacity validation, or actual worker operations in a deployment environment were performed.
+- One early full-suite attempt set `SYNAPSE_TEST_DATABASE_URL` but did not also override the application's `POSTGRES_*` settings; `backend/test_db.py` therefore attempted `Base.metadata.create_all()` through the project's configured app engine and failed against an existing automation schema constraint. It ran no migration, reset, drop, or row deletion. A later strictly read-only catalog inspection found the development database at `a7c4e2f91b38`, with exactly the 15 tables expected through that revision, no tables outside that revision's migration inventory, and no M2-D tables. The inspected `automations` column differences against current model metadata (`definition_version`, `run_sequence`) and related constraints are introduced by later revisions. This is no evidence that the earlier command left additive tables, but it cannot establish authorship or rule out every possible DDL effect. The detailed follow-up of all `automations` constraint/index expressions did not run after its approval review timed out, so full DDL equivalence was not established. All successful full-suite and migration runs explicitly pinned both app and test database settings to `synapse_m2d_test` on port `5433`. The development database was not reset or migrated during verification.
+- The worktree remains uncommitted and unstaged. Existing user modifications and untracked M2-D files remain present. No commit or push was performed.
+
+### Final M2-D verdict
+- The recovery liveness issue and the identified enqueue-readiness race are fixed with regression coverage, and all local PostgreSQL, backend, frontend, migration, compilation, and whitespace checks listed above passed.
+- M2-D has complete local verification for this implementation. Hosted CI observation and operational validation in the intended deployment environment remain outside this run; no production-readiness claim is made.

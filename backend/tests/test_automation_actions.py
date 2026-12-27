@@ -178,8 +178,19 @@ def test_synchronous_route_records_activity_and_preserves_response(client, db_se
     assert response.json()["last_status"] == "completed"
     assert response.json()["last_run_at"] is not None
     assert response.json()["id"] == automation["id"]
+    assert rule.run_sequence == 1
     assert db_session.query(ActivityEvent).filter(ActivityEvent.user_id == user_id).count() == initial_count + 1
     assert db_session.query(Task).filter(Task.user_id == user_id).count() == 0
+
+
+def test_each_synchronous_run_advances_shared_sequence(client, db_session):
+    headers, automation = _create_authenticated_automation(
+        client, action_type="record_activity", email="sync-sequence@example.com"
+    )
+    first = client.post(f"/automations/{automation['id']}/run", headers=headers)
+    second = client.post(f"/automations/{automation['id']}/run", headers=headers)
+    assert first.status_code == second.status_code == 200
+    assert db_session.get(Automation, automation["id"]).run_sequence == 2
 
 
 def test_planned_notification_keeps_legacy_skip_but_is_not_executable(client, db_session):

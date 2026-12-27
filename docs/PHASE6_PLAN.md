@@ -33,9 +33,10 @@ Assessment and acceptance evidence: `docs/PHASE6_M0_ASSESSMENT.md`. M0 is comple
 - Add CI verification for backend, frontend, migration and dependency checks.
 
 ### M2 — Durable automation execution foundation
-- Define persisted execution records, idempotency keys, bounded retry policy, and failure states.
-- Implement a minimal in-process/background execution mechanism appropriate to current scale; no distributed queue until justified.
-- Keep scheduled/event triggers unavailable until their execution paths and tests exist.
+- M2-A design: `docs/M2_ARCHITECTURE.md`, `docs/M2_DATA_MODEL.md`, `docs/M2_IMPLEMENTATION_PLAN.md`.
+- Follow M2-B through M2-I milestones in the implementation plan; persisted PostgreSQL queue + separate worker is the proposed initial architecture.
+- M2-D implementation and local verification are complete. Disposable PostgreSQL 17 integration tests and migration checks passed; hosted CI and production operations were not verified. See `docs/EXECUTION_STATUS.md` for exact evidence and limits.
+- Keep scheduled/event triggers unavailable until their shared durable execution paths and tests exist.
 
 ### M3 — Account and session lifecycle
 - Improve profile editing, logout feedback, session expiry/revocation visibility and security tests.
@@ -49,6 +50,9 @@ Assessment and acceptance evidence: `docs/PHASE6_M0_ASSESSMENT.md`. M0 is comple
 
 ### M6 — AI memory retrieval and evaluation
 - Define user controls and context policy, implement retrieval/ranking behind explicit interfaces, and evaluate quality with a local test set before expanding capabilities.
+
+#### Future architectural direction: adaptive intelligence
+Treat adaptive intelligence as a direction for future design, not an approved implementation scope. Over time, Synapse may adapt the context and assistance it provides using a person's explicit goals, preferences, feedback, and activity. Any proposal should preserve user control, explain where context came from, support correction, and be evaluated for usefulness and privacy. This direction does not authorize autonomous external actions, a particular model provider, or new infrastructure; detailed scope and acceptance criteria require a separate review.
 
 ### M7 — Scale and deployment improvements
 - Use observed performance and reliability data to tune queries, caching, deployment, and worker topology.

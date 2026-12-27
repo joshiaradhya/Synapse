@@ -9,6 +9,7 @@ from backend.app.models.research import ResearchProject, ResearchSource
 from backend.app.models.learning import LearningPath, LearningLesson
 from backend.app.models.workspace_ext import Automation, IntegrationPreference, UserSettings
 from backend.app.models.automation_execution import AutomationExecution, AutomationExecutionAttempt
+from backend.app.models.automation_worker import AutomationWorkerInstance
 
 __all__ = [
     "Base",
@@ -29,4 +30,5 @@ __all__ = [
     "UserSettings",
     "AutomationExecution",
     "AutomationExecutionAttempt",
+    "AutomationWorkerInstance",
 ]

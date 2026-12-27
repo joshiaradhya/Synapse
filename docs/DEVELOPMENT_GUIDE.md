@@ -210,3 +210,32 @@ The API accepts `X-Request-ID` only when it matches 1–64 ASCII letters, digits
 Inspect local backend logs in the terminal running Uvicorn. In production, capture stdout/stderr using the chosen host's normal process log facility; no cloud logging provider is assumed or configured here.
 
 Intentionally excluded: request/response bodies, passwords, JWTs, cookies, authorization/CSRF headers, API keys, database URLs, SQL parameters, and user-authored Memory/Research/Learning/Task/AI content. Database failures record a generic category and request context only. Do not add logging of exception messages or payloads without a separate redaction review.
+
+## Durable automation worker (M2-D)
+
+The API and worker are separate processes sharing PostgreSQL. The API never starts the worker, and worker startup never applies migrations. Apply reviewed migrations explicitly with `alembic upgrade head` before starting either process. The worker validates database access, the expected schema revision, and the supported action registry before it reports `ready`.
+
+Start the API and worker independently from the repository root:
+
+```bash
+.venv/bin/python -m uvicorn backend.app.main:app --reload
+.venv/bin/python -m backend.app.worker
+```
+
+The worker exits or remains non-ready when configuration/schema/action compatibility fails. On shutdown it marks its registry row `draining`, stops claiming, and gives current actions the configured grace period; unfinished leases become recoverable after expiry. Do not run multiple processes with the same worker ID; the runtime generates a UUID identity per process.
+
+Worker configuration is optional for API-only deployments and uses safe defaults from `.env.example`: `WORKER_CONCURRENCY=2`, `WORKER_POLL_SECONDS=1`, `WORKER_POLL_MAX_SECONDS=5`, `WORKER_LEASE_SECONDS=60`, `WORKER_HEARTBEAT_SECONDS=20`, `WORKER_READINESS_STALE_SECONDS=60`, `WORKER_ACTION_TIMEOUT_SECONDS=30`, `WORKER_RETRY_BASE_SECONDS=5`, `WORKER_RETRY_MAX_SECONDS=300`, and `WORKER_SHUTDOWN_GRACE_SECONDS=30`. Bounds are validated by application settings. The initial values need workload-specific operational validation; they are not production capacity guarantees.
+
+Durable enqueue readiness requires at least one fresh `ready` registry row with compatible schema/action registry and capability for the saved action. `starting`, `draining`, stale, incompatible, and absent workers do not count. Replays of already accepted idempotency keys return the original execution without needing a currently ready worker. New requests fail closed with `503` when readiness cannot be established.
+
+### PostgreSQL integration tests
+
+The fast backend suite uses SQLite and cannot establish PostgreSQL locking, `SKIP LOCKED`, or isolation behavior. Run those tests only against a dedicated disposable PostgreSQL 17 database using the explicit `SYNAPSE_TEST_DATABASE_URL`; the fixture refuses production-like names and non-local/non-CI hosts. For example, after creating a disposable database named `synapse_test_integration` and applying no production data:
+
+```bash
+SYNAPSE_TEST_DATABASE_URL='postgresql+psycopg://test_user:test_password@127.0.0.1:5432/synapse_test_integration' .venv/bin/python -m pytest backend/tests/postgres -m postgres -q
+```
+
+The dedicated fixture creates and drops test schema objects in that database. Never point it at the normal development or production database. CI runs this suite against its isolated PostgreSQL 17 service. A passing SQLite suite does not replace this test.
+
+For readiness troubleshooting, inspect the worker process logs and its registry row using the normal database operator account; do not print connection strings or secrets. Verify the worker schema revision matches the Alembic head, the registry is `ready`, the database-generated heartbeat is fresh, and `supported_actions` contains the action. A non-ready worker does not authorize enqueue.

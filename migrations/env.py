@@ -7,6 +7,9 @@ from backend.app.database import engine
 from backend.app.models import (  # noqa: F401
     ActivityEvent,
     Automation,
+    AutomationExecution,
+    AutomationExecutionAttempt,
+    AutomationWorkerInstance,
     Goal,
     IntegrationPreference,
     KnowledgeCollection,

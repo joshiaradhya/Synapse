@@ -42,6 +42,11 @@ class AutomationExecution(Base):
         ),
         CheckConstraint("attempt_count >= 0", name="ck_automation_executions_attempt_nonnegative"),
         CheckConstraint(
+            "attempt_count <= max_attempts",
+            name="ck_automation_executions_attempt_count_bound",
+        ),
+        CheckConstraint("run_sequence >= 1", name="ck_automation_executions_run_sequence_positive"),
+        CheckConstraint(
             "max_attempts BETWEEN 1 AND 10", name="ck_automation_executions_max_attempts_range"
         ),
         CheckConstraint(
@@ -55,6 +60,9 @@ class AutomationExecution(Base):
         ),
         UniqueConstraint(
             "id", "user_id", "automation_id", name="uq_automation_executions_id_user_automation"
+        ),
+        UniqueConstraint(
+            "automation_id", "run_sequence", name="uq_automation_executions_automation_run_sequence"
         ),
         Index(
             "ix_automation_executions_claim",
@@ -79,6 +87,7 @@ class AutomationExecution(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     trigger_type: Mapped[str] = mapped_column(String(30), nullable=False)
     definition_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    run_sequence: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="0")
     idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
     triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

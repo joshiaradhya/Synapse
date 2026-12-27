@@ -3,6 +3,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy import text
+import re
 from backend.app.database import get_db
 from fastapi import Depends
 from sqlalchemy.orm import Session
@@ -32,6 +33,10 @@ configure_logging()
 logger = logging.getLogger("synapse.request")
 
 
+def _is_execution_enqueue_path(path: str) -> bool:
+    return bool(re.fullmatch(r"/automations/\d+/executions", path))
+
+
 @app.middleware("http")
 async def request_context_middleware(request: Request, call_next):
     request_id = normalize_request_id(request.headers.get("x-request-id")) or uuid.uuid4().hex
@@ -50,6 +55,11 @@ async def request_context_middleware(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request: Request, exc: RequestValidationError):
+    if _is_execution_enqueue_path(request.url.path):
+        return JSONResponse(
+            status_code=422,
+            content={"error_category": "invalid_request", "detail": "The execution request is invalid."},
+        )
     # Omit rejected input values; validation locations/messages remain useful to clients.
     details = [
         {"loc": list(error.get("loc", ())), "msg": error.get("msg", "Invalid value"), "type": error.get("type", "value_error")}
@@ -58,11 +68,34 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     return JSONResponse(status_code=422, content={"detail": details})
 
 
+@app.exception_handler(HTTPException)
+async def expected_http_error_handler(request: Request, exc: HTTPException):
+    if _is_execution_enqueue_path(request.url.path):
+        categories = {
+            401: ("authentication_required", "Authentication is required."),
+            403: ("csrf_failed", "Request verification failed."),
+            404: ("automation_unavailable", "The automation is unavailable."),
+            409: ("execution_conflict", "The execution request conflicts with current state."),
+            422: ("invalid_request", "The execution request is invalid."),
+            503: ("service_unavailable", "The service is temporarily unavailable."),
+        }
+        category, detail = categories.get(
+            exc.status_code, ("internal_error", "The request could not be completed.")
+        )
+        return JSONResponse(status_code=exc.status_code, content={"error_category": category, "detail": detail}, headers=exc.headers)
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail}, headers=exc.headers)
+
+
 @app.exception_handler(Exception)
 async def unexpected_error_handler(request: Request, exc: Exception):
     log_event(logging.getLogger("synapse.errors"), logging.ERROR, "unhandled_exception",
               method=request.method, route=getattr(request.scope.get("route"), "path", "unmatched"),
               status_code=500, error_category=type(exc).__name__)
+    if _is_execution_enqueue_path(request.url.path):
+        return JSONResponse(
+            status_code=500,
+            content={"error_category": "internal_error", "detail": "The request could not be completed."},
+        )
     return JSONResponse(status_code=500, content={"detail": "Internal server error"})
 
 app.include_router(auth.router)

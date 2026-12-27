@@ -1,12 +1,16 @@
 from datetime import datetime, timezone
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from backend.app.config import settings
 from backend.app.database import get_db
 from backend.app.models.activity import ActivityEvent
+from backend.app.models.automation_execution import AutomationExecution
 from backend.app.models.knowledge import KnowledgeCollection, KnowledgeEntry
 from backend.app.models.learning import LearningPath
 from backend.app.models.memory import Memory
@@ -19,6 +23,7 @@ from backend.app.schemas.workspace_ext import (
     AutomationCreate,
     AutomationPatch,
     AutomationResponse,
+    AutomationExecutionAccepted,
     IntegrationCatalogItem,
     IntegrationPreferencePatch,
     UserSettingsPatch,
@@ -31,6 +36,12 @@ from backend.app.services.automation_actions import (
     build_action_snapshot,
     execute_action_snapshot,
 )
+from backend.app.services.automation_execution import (
+    ExecutionErrorCategory,
+    ExecutionServiceError,
+    get_or_create_automation_execution,
+)
+from backend.app.services.automation_workers import lock_ready_worker
 
 # ---------------- INTEGRATIONS (Catalog + honest status; no fake connections) ----------------
 
@@ -234,7 +245,7 @@ def patch_automation(
     automation = db.scalar(
         select(Automation).where(
             Automation.id == automation_id, Automation.user_id == current_user.id
-        )
+        ).with_for_update()
     )
     if automation is None:
         raise HTTPException(status_code=404, detail="Automation not found")
@@ -279,7 +290,7 @@ def run_automation_manually(
     automation = db.scalar(
         select(Automation).where(
             Automation.id == automation_id, Automation.user_id == current_user.id
-        )
+        ).with_for_update()
     )
     if automation is None:
         raise HTTPException(status_code=404, detail="Automation not found")
@@ -292,6 +303,7 @@ def run_automation_manually(
         )
 
     try:
+        automation.run_sequence += 1
         automation.last_run_at = datetime.now(timezone.utc)
         if automation.action_type == "notify_planned":
             # Preserve the existing synchronous API result while keeping this
@@ -322,6 +334,149 @@ def run_automation_manually(
         db.rollback()
         raise HTTPException(status_code=500, detail="Could not run automation") from None
     return automation
+
+
+def _execution_error(status_code: int, category: str, detail: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        content={"error_category": category, "detail": detail},
+    )
+
+
+def _execution_response(execution: AutomationExecution) -> AutomationExecutionAccepted:
+    return AutomationExecutionAccepted(
+        execution_id=str(execution.id),
+        automation_id=execution.automation_id,
+        status=execution.status,
+        trigger_type="manual",
+        definition_version=execution.definition_version,
+        triggered_at=execution.triggered_at,
+        created_at=execution.created_at,
+        available_at=execution.available_at,
+        attempt_count=execution.attempt_count,
+        max_attempts=execution.max_attempts,
+    )
+
+
+@automations_router.post(
+    "/{automation_id}/executions",
+    response_model=AutomationExecutionAccepted,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def enqueue_automation_execution(
+    automation_id: int,
+    request: Request,
+    response: Response,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Accept one durable run only when a compatible worker is ready."""
+    if await request.body():
+        return _execution_error(422, "invalid_request", "The execution request body must be empty.")
+    try:
+        parsed_key = UUID(idempotency_key or "")
+    except (ValueError, AttributeError):
+        return _execution_error(
+            422, "invalid_idempotency_key", "A valid UUID Idempotency-Key header is required."
+        )
+    normalized_key = str(parsed_key)
+
+    def find_replay() -> AutomationExecution | None:
+        return db.scalar(
+            select(AutomationExecution).where(
+                AutomationExecution.user_id == current_user.id,
+                AutomationExecution.automation_id == automation_id,
+                AutomationExecution.idempotency_key == normalized_key,
+            )
+        )
+
+    try:
+        existing = find_replay()
+        if existing is not None:
+            response.status_code = status.HTTP_200_OK
+            response.headers["Idempotency-Replayed"] = "true"
+            response.headers["Location"] = f"/automations/{automation_id}/executions/{existing.id}"
+            return _execution_response(existing)
+
+        automation = db.scalar(
+            select(Automation).where(
+                Automation.id == automation_id,
+                Automation.user_id == current_user.id,
+            )
+        )
+        if automation is None:
+            return _execution_error(404, "automation_unavailable", "The automation is unavailable.")
+        if not automation.is_enabled:
+            return _execution_error(409, "automation_disabled", "The automation is disabled.")
+        if automation.trigger_type != "manual":
+            return _execution_error(409, "unsupported_trigger", "This automation trigger is not available.")
+        try:
+            snapshot = build_action_snapshot(automation)
+        except AutomationActionError:
+            return _execution_error(409, "unsupported_action", "This automation action is not available.")
+
+        worker = lock_ready_worker(
+            db,
+            snapshot["action_type"],
+            stale_seconds=settings.worker_readiness_stale_seconds,
+        )
+        if worker is None:
+            # A concurrent request may have committed the same intent while this
+            # request was checking readiness. Replays never require a live worker.
+            existing = find_replay()
+            if existing is not None:
+                response.status_code = status.HTTP_200_OK
+                response.headers["Idempotency-Replayed"] = "true"
+                response.headers["Location"] = f"/automations/{automation_id}/executions/{existing.id}"
+                return _execution_response(existing)
+            db.rollback()
+            return _execution_error(
+                503, "worker_unavailable", "Durable automation execution is temporarily unavailable."
+            )
+
+        execution, replayed = get_or_create_automation_execution(
+            db,
+            user_id=current_user.id,
+            automation_id=automation_id,
+            idempotency_key=normalized_key,
+        )
+        # The initial definition read is intentionally nonlocking so the
+        # readiness row can be locked first. The execution service then locks
+        # and revalidates the automation definition. A concurrent edit may
+        # therefore change the snapshot's action after readiness was checked;
+        # fail closed instead of accepting work no ready worker can execute.
+        if not replayed and execution.action_snapshot.get("action_type") not in (
+            worker.supported_actions or []
+        ):
+            db.rollback()
+            return _execution_error(
+                503, "worker_unavailable", "Durable automation execution is temporarily unavailable."
+            )
+        db.commit()
+        db.refresh(execution)
+        response.status_code = status.HTTP_200_OK if replayed else status.HTTP_202_ACCEPTED
+        response.headers["Location"] = f"/automations/{automation_id}/executions/{execution.id}"
+        if replayed:
+            response.headers["Idempotency-Replayed"] = "true"
+        return _execution_response(execution)
+    except ExecutionServiceError as exc:
+        db.rollback()
+        if exc.category == ExecutionErrorCategory.AUTOMATION_UNAVAILABLE:
+            return _execution_error(404, "automation_unavailable", "The automation is unavailable.")
+        if exc.category == ExecutionErrorCategory.AUTOMATION_DISABLED:
+            return _execution_error(409, "automation_disabled", "The automation is disabled.")
+        if exc.category == ExecutionErrorCategory.UNSUPPORTED_TRIGGER:
+            return _execution_error(409, "unsupported_trigger", "This automation trigger is not available.")
+        if exc.category == ExecutionErrorCategory.UNSUPPORTED_ACTION:
+            return _execution_error(409, "unsupported_action", "This automation action is not available.")
+        return _execution_error(422, "invalid_request", "The execution request is invalid.")
+    except SQLAlchemyError:
+        db.rollback()
+        return _execution_error(503, "service_unavailable", "The service is temporarily unavailable.")
+    except Exception:
+        db.rollback()
+        return _execution_error(500, "internal_error", "The request could not be completed.")
 
 
 @automations_router.delete("/{automation_id}")

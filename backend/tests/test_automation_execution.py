@@ -21,6 +21,7 @@ def execution_fields(user_id, automation_id, key, **overrides):
         "status": "queued",
         "trigger_type": "manual",
         "definition_version": 1,
+        "run_sequence": 1,
         "idempotency_key": key,
         "triggered_at": now,
         "created_at": now,
@@ -94,7 +95,7 @@ def test_execution_idempotency_is_unique_per_user_and_automation(db_session):
     db_session.flush()
     db_session.add(AutomationExecution(**execution_fields(user.id, automation.id, "same-key")))
     db_session.commit()
-    db_session.add(AutomationExecution(**execution_fields(user.id, automation.id, "same-key")))
+    db_session.add(AutomationExecution(**execution_fields(user.id, automation.id, "same-key", run_sequence=2)))
     with pytest.raises(IntegrityError):
         db_session.flush()
     db_session.rollback()
@@ -156,6 +157,21 @@ def test_attempt_number_is_unique_and_positive(db_session):
         AutomationExecutionAttempt(execution_id=execution.id, attempt_number=1, started_at=datetime.now(timezone.utc), status="running"),
         AutomationExecutionAttempt(execution_id=execution.id, attempt_number=1, started_at=datetime.now(timezone.utc), status="running"),
     ])
+    with pytest.raises(IntegrityError):
+        db_session.flush()
+    db_session.rollback()
+
+
+def test_attempt_count_cannot_exceed_total_attempt_limit(db_session):
+    user = make_user(db_session, "attempt-bound@example.com")
+    automation = Automation(user_id=user.id, name="Rule", trigger_type="manual", action_type="record_activity")
+    db_session.add(automation)
+    db_session.flush()
+    db_session.add(
+        AutomationExecution(
+            **execution_fields(user.id, automation.id, "attempt-overflow", attempt_count=4, max_attempts=3)
+        )
+    )
     with pytest.raises(IntegrityError):
         db_session.flush()
     db_session.rollback()

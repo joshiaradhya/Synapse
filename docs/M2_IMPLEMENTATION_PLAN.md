@@ -1,6 +1,6 @@
 # M2 — Durable Automations Implementation Plan
 
-This plan follows the design in `M2_ARCHITECTURE.md` and `M2_DATA_MODEL.md`. All M2-A content is design only. Existing manual actions remain as-is until their milestone is implemented and verified.
+This plan follows the design in `M2_ARCHITECTURE.md`, `M2_DATA_MODEL.md`, and `M2_EXECUTION_API_CONTRACT.md`. M2-A is the original design baseline; later milestone implementation status is recorded in `docs/EXECUTION_STATUS.md`.
 
 ## Milestones and acceptance criteria
 
@@ -16,22 +16,27 @@ This plan follows the design in `M2_ARCHITECTURE.md` and `M2_DATA_MODEL.md`. All
 - Existing manual-run route must not silently change until M2-C service is ready.
 - Acceptance: fresh and upgraded disposable DB pass; no production data operation; cross-user access tests pass.
 
-### M2-C — Execution service and transactional manual enqueue
+### M2-C — Execution service, action registry, and durable enqueue contract
 - Enqueue contract: `docs/M2_EXECUTION_API_CONTRACT.md` (approved design; activation remains gated on M2-D worker readiness).
 - Introduce validated action registry for current built-in actions only.
-- Replace synchronous manual action with durable enqueue and a stable execution response while maintaining a compatibility bridge for existing UI where reasonable.
+- Preserve synchronous `POST /automations/{id}/run` and its existing response. Durable enqueue uses a separate endpoint.
 - Enforce user scope, enabled/manual trigger, config validation and idempotency.
 - Acceptance: repeated request with same key creates one logical execution; unsupported action/trigger rejected; task/activity effect tests and rollback tests pass.
 
-### M2-D — PostgreSQL worker and lifecycle
-- Separate worker entry point; atomic `SKIP LOCKED` claims, bounded concurrency, leases/heartbeats, timeout, graceful shutdown.
-- Process DB-local actions with effect/state transaction boundaries.
-- Acceptance: concurrent worker test proves one claim; simulated crash lease recovery produces bounded at-least-once attempts; no arbitrary code execution.
+### M2-D — PostgreSQL worker and lifecycle (implementation in progress)
+- D1: worker registry, schema/action compatibility, heartbeat and readiness provider.
+- D2: shared monotonic run ordering for synchronous and durable runs.
+- D3: ordered, capacity-bounded `SKIP LOCKED` claims and atomic attempt creation.
+- D4: fenced leases, stale recovery, attempt abandonment, bounded retries and exhaustion.
+- D5: shared action execution, atomic effects/status, disable enforcement and graceful drain.
+- D6: readiness-gated C3 enqueue contract and PostgreSQL end-to-end acceptance.
+- Acceptance: PostgreSQL 17 tests prove exclusive claims, ordered locks, lease fencing, bounded crash recovery, atomic DB action effects and fail-closed enqueue; legacy `/run` remains unchanged.
 
-### M2-E — Retry, recovery, cancellation and execution APIs
-- Add bounded retry policy/backoff/jitter, stale recovery, terminal failure, pre-start cancellation, and user retry as new execution lineage.
-- Add user-scoped list/detail/attempt APIs and pagination.
-- Acceptance: every legal transition tested; illegal transitions rejected; cross-user reads/actions return not found; sanitized errors only.
+### M2-E — Execution history and user-facing APIs
+- Add user-scoped execution list/detail/attempt APIs and pagination.
+- If approved as a user capability, define and implement user-facing cancellation/retry APIs. Internal worker retry, recovery, and disabled-automation cancellation remain M2-D responsibilities.
+- Define the automation archive/delete policy before exposing durable history to normal deletion workflows.
+- Acceptance: cross-user reads/actions return not found; sanitized errors only; cancellation/retry controls match documented lifecycle semantics.
 
 ### M2-F — Frontend history and operator UX
 - Extend automation screen with execution list/status/attempt history, pending/error states, cancel/retry controls only when supported.
@@ -57,6 +62,6 @@ This plan follows the design in `M2_ARCHITECTURE.md` and `M2_DATA_MODEL.md`. All
 
 M2-B through M2-E establish durable correctness before UI claims or schedules. M2-F can progress against stable APIs after M2-E. Event and schedule producers come later and share the same queue, not separate runners. Do not enable notifications or external integrations as actions until their own security and idempotency contracts exist. No Redis/Kafka until PostgreSQL queue throughput or isolation is measured to be insufficient.
 
-## Unresolved decisions
+## Known operational prerequisite
 
-Before M2-B freeze: ID type compatibility; queue polling and batch sizes; lease/heartbeat/timeout values; max attempts/backoff; cancellation semantics for active work; retention and soft deletion; idempotency-key scope; event outbox necessity; schedule DST/missed-run policy; worker DB permissions; and whether manual API returns 201 queued versus legacy synchronous response. Resolve with tests and measured workload, not guesswork.
+Automation soft deletion/archive remains deferred by the approved M2-D scope. Existing restrictive foreign keys preserve executions, but the existing hard-delete route may return a database error after an execution exists. Define and implement the archive policy before treating durable execution history and automation deletion as a complete user workflow. No schema or route change for archive is included in M2-D.

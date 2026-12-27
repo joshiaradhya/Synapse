@@ -48,6 +48,19 @@ class AutomationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class AutomationExecutionAccepted(BaseModel):
+    execution_id: str
+    automation_id: int
+    status: str
+    trigger_type: Literal["manual"]
+    definition_version: int
+    triggered_at: datetime
+    created_at: datetime
+    available_at: datetime
+    attempt_count: int
+    max_attempts: int
+
+
 class IntegrationCatalogItem(BaseModel):
     provider_key: str
     name: str
