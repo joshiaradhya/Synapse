@@ -1,0 +1,134 @@
+# Synapse M7 production stack (single VPS: Caddy + Next.js BFF + FastAPI + PostgreSQL 17).
+# Supply real secrets via an untracked env file:
+#   docker compose -f compose.prod.yml --env-file deploy/.env.prod up -d
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - synapse_internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    stop_grace_period: 30s
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: production
+      DEBUG: "false"
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      COOKIE_SECURE: "true"
+      FRONTEND_ORIGIN: https://${SYNAPSE_DOMAIN}
+      TRUSTED_PROXY_CIDRS: ${TRUSTED_PROXY_CIDRS:-}
+      # Optional privately hosted HTTPS Ollama endpoint. Leave unset to disable AI chat cleanly.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-}
+      OLLAMA_INSTANCE_URLS: ${OLLAMA_INSTANCE_URLS:-}
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-}
+      # Centrally configured beta plan limits.
+      PERSONAL_REQUESTS_PER_MINUTE: ${PERSONAL_REQUESTS_PER_MINUTE:-5}
+      PERSONAL_DAILY_REQUEST_LIMIT: ${PERSONAL_DAILY_REQUEST_LIMIT:-100}
+      PERSONAL_MONTHLY_REQUEST_LIMIT: ${PERSONAL_MONTHLY_REQUEST_LIMIT:-2000}
+      PERSONAL_CONCURRENT_REQUEST_LIMIT: ${PERSONAL_CONCURRENT_REQUEST_LIMIT:-2}
+      STUDENT_REQUESTS_PER_MINUTE: ${STUDENT_REQUESTS_PER_MINUTE:-10}
+      STUDENT_DAILY_REQUEST_LIMIT: ${STUDENT_DAILY_REQUEST_LIMIT:-250}
+      STUDENT_MONTHLY_REQUEST_LIMIT: ${STUDENT_MONTHLY_REQUEST_LIMIT:-5000}
+      STUDENT_CONCURRENT_REQUEST_LIMIT: ${STUDENT_CONCURRENT_REQUEST_LIMIT:-3}
+      SUBSCRIPTION_ADMIN_USER_IDS: ${SUBSCRIPTION_ADMIN_USER_IDS:-}
+      # MCP, STDIO, and Google OAuth stay disabled unless explicitly configured.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      MCP_ALLOWED_HOSTS: ""
+      MCP_EGRESS_PROXY_URL: ""
+      MCP_CREDENTIAL_ENCRYPTION_KEY: ""
+      MCP_STDIO_SANDBOX_COMMAND: ""
+      MCP_STDIO_SANDBOX_ARGS: "[]"
+      MCP_STDIO_PROFILES: "{}"
+    networks:
+      - synapse_internal
+    stop_grace_period: 30s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    init: true
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      SYNAPSE_API_BASE_URL: https://${SYNAPSE_API_DOMAIN}
+      SYNAPSE_COOKIE_SECURE: "true"
+      SYNAPSE_GOOGLE_CLIENT_ID: ${SYNAPSE_GOOGLE_CLIENT_ID:-}
+      SYNAPSE_GOOGLE_CLIENT_SECRET: ${SYNAPSE_GOOGLE_CLIENT_SECRET:-}
+      SYNAPSE_GOOGLE_REDIRECT_URI: ${SYNAPSE_GOOGLE_REDIRECT_URI:-}
+    networks:
+      - synapse_internal
+    stop_grace_period: 30s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL}
+      SYNAPSE_DOMAIN: ${SYNAPSE_DOMAIN}
+      SYNAPSE_API_DOMAIN: ${SYNAPSE_API_DOMAIN}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - synapse_internal
+    stop_grace_period: 15s
+
+networks:
+  synapse_internal:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

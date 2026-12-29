@@ -1,0 +1,42 @@
+{
+	email {$ACME_EMAIL}
+	admin off
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+	}
+}
+
+{$SYNAPSE_DOMAIN} {
+	import security_headers
+	encode zstd gzip
+
+	# Overwrite X-Forwarded-For with the direct client IP so the BFF/backend
+	# receive exactly one address under Synapse's trusted-proxy contract.
+	reverse_proxy frontend:3000 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto https
+		header_up X-Forwarded-Host {host}
+	}
+}
+
+{$SYNAPSE_API_DOMAIN} {
+	import security_headers
+	encode zstd gzip
+
+	# Keep interactive API documentation disabled on the public beta proxy.
+	@blocked_docs path /docs /docs/* /redoc /redoc/* /openapi.json
+	respond @blocked_docs 404
+
+	reverse_proxy backend:8000 {
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto https
+	}
+}
