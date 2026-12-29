@@ -119,7 +119,7 @@ def test_ollama_models_require_a_server_url_and_urls_are_safe():
     with pytest.raises(ValidationError):
         make_settings(
             environment="production", postgres_password="p" * 20, jwt_secret_key="j" * 48,
-            ollama_base_url="http://model.internal:11434", ollama_chat_model="local-chat",
+            cookie_secure=True, ollama_base_url="http://model.internal:11434", ollama_chat_model="local-chat",
         )
     development = make_settings(ollama_base_url="http://127.0.0.1:11434", ollama_chat_model="local-chat")
     assert development.ollama_chat_model == "local-chat"
@@ -165,6 +165,7 @@ def test_production_mcp_hosts_require_key_and_egress_proxy():
         "environment": "production",
         "postgres_password": "p" * 20,
         "jwt_secret_key": "j" * 48,
+        "cookie_secure": True,
         "mcp_allowed_hosts": "mcp.example",
         "mcp_credential_encryption_key": Fernet.generate_key().decode("ascii"),
     }

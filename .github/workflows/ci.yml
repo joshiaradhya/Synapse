@@ -112,7 +112,7 @@ jobs:
       - name: Reject committed environment files
         shell: bash
         run: |
-          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vE '(^|/)\.env\.example$'; then
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vxE '\.env\.example|frontend/\.env\.example|deploy/\.env\.prod\.example'; then
             echo "Tracked .env file detected; remove it from the repository."
             exit 1
           fi
@@ -124,3 +124,15 @@ jobs:
           fi
       - name: Whitespace and patch checks
         run: git diff --check "${{ github.event.before || github.event.pull_request.base.sha }}" HEAD
+
+  docker:
+    name: Production Docker and Compose validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate production Compose config
+        run: docker compose -f compose.prod.yml --env-file deploy/.env.prod.example config --quiet
+      - name: Build backend production image
+        run: docker build -f backend/Dockerfile -t synapse-backend:ci .
+      - name: Build frontend production image
+        run: docker build -f frontend/Dockerfile -t synapse-frontend:ci ./frontend
