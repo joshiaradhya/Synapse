@@ -38,6 +38,23 @@ def test_json_formatter_contains_safe_structured_fields_and_not_message_details(
     assert data["status_code"] == 503
 
 
+def test_json_formatter_includes_execution_lifecycle_ids_and_bounded_timing_fields():
+    record = logging.LogRecord("test", logging.INFO, "", 1, "execution_succeeded", (), None)
+    record.event = "execution_succeeded"
+    record.execution_id = "922337"
+    record.automation_id = "42"
+    record.attempt_number = 2
+    record.queue_wait_ms = 150
+    record.duration_ms = 29
+    ContextFilter().filter(record)
+    data = json.loads(JsonFormatter().format(record))
+    assert data["execution_id"] == "922337"
+    assert data["automation_id"] == "42"
+    assert data["attempt_number"] == 2
+    assert data["queue_wait_ms"] == 150
+    assert data["duration_ms"] == 29
+
+
 def test_logging_initialization_does_not_duplicate_handler():
     root = logging.getLogger()
     before = sum(bool(getattr(h, "_synapse_handler", False)) for h in root.handlers)

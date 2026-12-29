@@ -61,11 +61,18 @@ function parseApiError(status: number, payload: unknown): ApiClientError {
   return new ApiClientError(`Request failed (${status})`, status);
 }
 
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export interface ApiResponse<T> {
+  data: T;
+  status: number;
+  headers: Headers;
+}
+
+export async function apiRequestWithMetadata<T>(path: string, init: RequestInit = {}): Promise<ApiResponse<T>> {
   const method = (init.method ?? "GET").toUpperCase();
   const headers = new Headers(init.headers);
 
-  if (init.body !== undefined && !headers.has("Content-Type")) {
+  const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
+  if (init.body !== undefined && !headers.has("Content-Type") && !isFormData) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -84,7 +91,7 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   });
 
   if (response.status === 204) {
-    return undefined as T;
+    return { data: undefined as T, status: response.status, headers: response.headers };
   }
 
   let payload: unknown = null;
@@ -98,8 +105,15 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
   }
 
   if (!response.ok) {
+    if (response.status === 401 && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("synapse:session-invalid"));
+    }
     throw parseApiError(response.status, payload);
   }
 
-  return payload as T;
+  return { data: payload as T, status: response.status, headers: response.headers };
+}
+
+export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  return (await apiRequestWithMetadata<T>(path, init)).data;
 }

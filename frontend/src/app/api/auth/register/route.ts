@@ -34,6 +34,7 @@ export async function POST(request: NextRequest) {
 
   const data = await parseJsonSafe(upstream);
   const response = NextResponse.json(data, { status: upstream.status });
+  response.headers.set("Cache-Control", "no-store");
   if (upstream.ok) {
     setCsrfCookie(response, request);
   }

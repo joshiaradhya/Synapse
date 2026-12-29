@@ -397,7 +397,7 @@ export function TasksGoalsWorkspace() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Tasks & Goals"
-        description="Plan work, track deadlines and priorities, and measure progress against personal goals."
+        description="Turn plans into tasks with priorities and due dates, then use goals to track progress toward larger outcomes."
         badge={
           <Badge variant="success" dot>
             Live API
@@ -493,7 +493,7 @@ export function TasksGoalsWorkspace() {
           <EmptyState
             icon={<CheckCircle2 className="h-5 w-5" />}
             title="No tasks yet"
-            description="Create a task and optionally link it to a personal goal."
+            description="Add a clear next action, set its priority or due date, and optionally connect it to a goal."
             action={
               <Button variant="primary" size="sm" onClick={() => setTaskModalOpen(true)}>
                 <Plus className="h-3.5 w-3.5" />
@@ -622,7 +622,7 @@ export function TasksGoalsWorkspace() {
         <EmptyState
           icon={<Target className="h-5 w-5" />}
           title="No goals yet"
-          description="Set clear outcomes and link tasks to measure progress."
+          description="Describe an outcome you want to reach, then link related tasks to see how your work contributes."
           action={
             <Button variant="primary" size="sm" onClick={() => setGoalModalOpen(true)}>
               <Plus className="h-3.5 w-3.5" />

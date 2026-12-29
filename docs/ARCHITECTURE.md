@@ -26,7 +26,7 @@ The initial release prioritizes a modular and maintainable architecture. Advance
 | ORM | SQLAlchemy |
 | Database migrations | Alembic |
 | Database driver | Psycopg 3 |
-| Authentication | JWT |
+| Authentication | JWT access tokens backed by PostgreSQL session records |
 | Password hashing | pwdlib with Argon2 |
 | Configuration | Pydantic Settings |
 | Testing | Pytest, HTTPX |
@@ -63,6 +63,8 @@ backend/
 - `config.py`: Centralizes environment-based application settings.
 - `database.py`: Configures the PostgreSQL connection and SQLAlchemy sessions.
 - `security.py`: Handles password hashing, verification, JWT creation, and authentication.
+- `services/auth_sessions.py`: Creates and revokes persisted sessions; bearer tokens are not stored in PostgreSQL.
+- `services/notifications.py`: Stages safe, idempotent in-app notifications in the source transaction.
 - `models/`: Defines database entities and relationships.
 - `schemas/`: Defines request validation and response serialization.
 - `routers/`: Contains API endpoints and application-level request handling.
@@ -99,12 +101,12 @@ All memory operations must enforce user ownership.
 
 ## 6. Authentication and Authorization
 
-The current authentication flow uses:
+The authentication flow uses:
 
 1. User registration with password hashing.
 2. Login with email and password verification.
-3. JWT access-token generation.
-4. Token validation on protected endpoints.
+3. JWT access-token generation and PostgreSQL session creation for new sign-ins; legacy pre-session JWTs remain valid only until their original expiry.
+4. Token and active-session validation on protected endpoints.
 5. Retrieval of the authenticated user.
 6. User-scoped database queries.
 
@@ -137,7 +139,13 @@ Response Schema
 Client
 ```
 
-## 8. Planned Application Architecture
+## 8. Account sessions and notifications
+
+New authenticated sessions and their minimal lifecycle audit events are stored in PostgreSQL. Session revocation affects subsequent authorization checks; requests already authenticated before a concurrent revocation may finish. M4 in-app notifications are inserted in the same PostgreSQL transaction as supported task and automation terminal events, with user ownership and database idempotency constraints. They are a single-consumer projection, not a general-purpose event stream.
+
+Profile and application preferences are separate account-owned records. `UserProfile` contains personal profile and avatar fields; `UserSettings` contains application preferences and supported notification choices. Profile/media APIs use the authenticated user and the Next.js BFF; uploaded images are bounded and restricted to PNG/JPEG/WebP. See `docs/PROFILE_SETTINGS.md` for the precise functional boundary and pending acceptance gates.
+
+## 9. Planned Application Architecture
 
 The following components represent the intended direction, not necessarily implemented functionality.
 
@@ -167,7 +175,7 @@ The following components represent the intended direction, not necessarily imple
 - Diagram and flowchart generation
 - AI-assisted brainstorming
 
-## 9. Future Infrastructure
+## 10. Future Infrastructure
 
 Potential additions as the product scales:
 

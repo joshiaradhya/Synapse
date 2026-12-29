@@ -102,6 +102,28 @@ def test_execution_idempotency_is_unique_per_user_and_automation(db_session):
     assert _execution_count(db_session) == 1
 
 
+def test_retry_lineage_allows_only_one_direct_child(db_session):
+    user = make_user(db_session, "linear-retry@example.com")
+    automation = Automation(user_id=user.id, name="Linear retries", trigger_type="manual", action_type="record_activity")
+    db_session.add(automation)
+    db_session.flush()
+    parent = AutomationExecution(**execution_fields(user.id, automation.id, "parent"))
+    db_session.add(parent)
+    db_session.flush()
+    child = AutomationExecution(**execution_fields(
+        user.id, automation.id, "child-1", run_sequence=2, retry_of_execution_id=parent.id
+    ))
+    db_session.add(child)
+    db_session.commit()
+    duplicate = AutomationExecution(**execution_fields(
+        user.id, automation.id, "child-2", run_sequence=3, retry_of_execution_id=parent.id
+    ))
+    db_session.add(duplicate)
+    with pytest.raises(IntegrityError):
+        db_session.flush()
+    db_session.rollback()
+
+
 def test_execution_required_payload_fields_are_database_enforced(db_session):
     user = make_user(db_session, "required-fields@example.com")
     automation = Automation(user_id=user.id, name="Rule", trigger_type="manual", action_type="record_activity")

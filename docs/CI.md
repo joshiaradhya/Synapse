@@ -24,14 +24,17 @@ From repository root (with `.venv` dependencies installed and PostgreSQL availab
 .venv/bin/alembic heads
 .venv/bin/alembic upgrade head
 .venv/bin/alembic check
-SYNAPSE_TEST_DATABASE_URL='postgresql+psycopg://test_user:test_password@127.0.0.1:5432/synapse_test_integration' .venv/bin/python -m pytest backend/tests/postgres -m postgres -q
+SYNAPSE_TEST_DATABASE_URL='postgresql+psycopg://<local-test-user>:<URL-encoded-password>@127.0.0.1:5432/synapse_test_integration' \
+SYNAPSE_TEST_DATABASE_NAME=synapse_test_integration \
+SYNAPSE_TEST_DATABASE_DISPOSABLE=I_CONFIRM_THIS_IS_AN_EMPTY_DISPOSABLE_TEST_DATABASE \
+ENVIRONMENT=test .venv/bin/python -m pytest backend/tests/postgres -m postgres -q
 npm --prefix frontend ci
 npm --prefix frontend run typecheck
 npm --prefix frontend run lint
 cd frontend && node --experimental-strip-types --test tests/*.test.mjs && npm run build
 ```
 
-Use a disposable local PostgreSQL 17 database whose name contains `test`, `ci`, `verify`, or `integration` for migration and worker integration commands, never a production or normal development database. The PostgreSQL fixture creates and drops its schema; its URL must be supplied only through `SYNAPSE_TEST_DATABASE_URL`, and its target must be local or the CI service. Set backend environment variables to test-only values. Do not put real secrets in shell commands or history.
+Use separate, newly created empty PostgreSQL 17 databases for migration verification and worker integration tests, never a production or normal development database. Alembic uses the backend SQLAlchemy engine built from `POSTGRES_*` settings; `DATABASE_URL` and `alembic.ini`'s placeholder URL are not used. The process `POSTGRES_DB` overrides `.env`. Verify the actual engine target before migration using the procedure in `docs/POSTGRES_TESTING.md`. The PostgreSQL test fixture requires an exact database-name match plus explicit disposable confirmation and cleans only its generated per-test schema. Set backend environment variables to test-only values. Do not put real secrets in shell commands or history.
 
 ## Diagnosing failures
 

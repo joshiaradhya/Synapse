@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.database import get_db
 from backend.app.models.user import User
+from backend.app.services.auth_sessions import get_active_session
 
 
 # Password hashing
@@ -79,12 +80,27 @@ def get_current_user(
     except (jwt.InvalidTokenError, ValueError, TypeError):
         raise credentials_exception
 
+    session_id = payload.get("sid")
+    if session_id is not None:
+        if not isinstance(session_id, str) or get_active_session(db, user_id=user_id, session_id=session_id) is None:
+            raise credentials_exception
+
     user = db.get(User, user_id)
 
     if user is None:
         raise credentials_exception
 
     return user
+
+
+def current_session_id(token: str) -> str | None:
+    """Read the optional session claim from an already-authenticated JWT."""
+    try:
+        payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
+    except jwt.InvalidTokenError:
+        return None
+    value = payload.get("sid")
+    return value if isinstance(value, str) else None
 
 
 # Hash password

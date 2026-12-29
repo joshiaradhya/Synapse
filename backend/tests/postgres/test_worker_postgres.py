@@ -470,6 +470,207 @@ def test_concurrent_same_key_enqueue_api_replays_one_execution(pg_session_factor
         check.close()
 
 
+def test_concurrent_retry_requests_preserve_linear_idempotent_child(pg_session_factory, pg_db):
+    user, automation, source = _execution(pg_db, action="record_activity")
+    setup = pg_session_factory()
+    try:
+        source = setup.get(AutomationExecution, source.id)
+        source.status = "failed"
+        source.finished_at = datetime.now(timezone.utc)
+        source.error_category = "execution_failed"
+        source.error_summary = "The automation execution failed."
+        setup.commit()
+    finally:
+        setup.close()
+    _worker(pg_session_factory)
+    _install_postgres_app_db_override(pg_session_factory)
+    barrier = threading.Barrier(2)
+    key = str(uuid4())
+
+    def retry_request():
+        barrier.wait(timeout=5)
+        headers = {"Authorization": f"Bearer {create_access_token(user.id)}", "Idempotency-Key": key}
+        with TestClient(app) as client:
+            response = client.post(
+                f"/automations/{automation.id}/executions/{source.id}/retry", headers=headers
+            )
+            return response.status_code, response.json()
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = [pool.submit(retry_request) for _ in range(2)]
+            responses = [future.result(timeout=10) for future in results]
+    finally:
+        app.dependency_overrides.clear()
+    assert sorted(status for status, _body in responses) == [200, 202]
+    assert len({body["execution_id"] for _status, body in responses}) == 1
+    check = pg_session_factory()
+    try:
+        source = check.get(AutomationExecution, source.id)
+        children = check.scalars(select(AutomationExecution).where(
+            AutomationExecution.retry_of_execution_id == source.id
+        )).all()
+        assert len(children) == 1
+        assert children[0].action_snapshot == source.action_snapshot
+        assert children[0].definition_version == source.definition_version
+    finally:
+        check.close()
+
+
+def test_cancelled_queued_execution_cannot_be_claimed(pg_session_factory, pg_db):
+    user, automation, execution = _execution(pg_db, action="record_activity")
+    _install_postgres_app_db_override(pg_session_factory)
+    headers = {"Authorization": f"Bearer {create_access_token(user.id)}"}
+    try:
+        with TestClient(app) as client:
+            response = client.post(
+                f"/automations/{automation.id}/executions/{execution.id}/cancel", headers=headers
+            )
+        assert response.status_code == 200
+        assert response.json()["status"] == "cancelled"
+        worker_id = _worker(pg_session_factory)
+        db = pg_session_factory()
+        try:
+            assert claim_one(db, worker_id) is None
+            db.expire_all()
+            assert db.get(AutomationExecution, execution.id).status == "cancelled"
+            assert db.scalar(select(func.count()).select_from(AutomationExecutionAttempt)) == 0
+        finally:
+            db.close()
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_concurrent_worker_claim_and_cancel_have_one_serialized_winner(pg_session_factory, pg_db):
+    user, automation, execution = _execution(pg_db, action="record_activity")
+    worker_id = _worker(pg_session_factory)
+    _install_postgres_app_db_override(pg_session_factory)
+    barrier = threading.Barrier(2)
+
+    def claim():
+        db = pg_session_factory()
+        try:
+            barrier.wait(timeout=5)
+            return claim_one(db, worker_id)
+        finally:
+            db.close()
+
+    def cancel():
+        barrier.wait(timeout=5)
+        with TestClient(app) as client:
+            return client.post(
+                f"/automations/{automation.id}/executions/{execution.id}/cancel",
+                headers={"Authorization": f"Bearer {create_access_token(user.id)}"},
+            )
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            claim_future = pool.submit(claim)
+            cancel_future = pool.submit(cancel)
+            claimed = claim_future.result(timeout=10)
+            cancelled = cancel_future.result(timeout=10)
+    finally:
+        app.dependency_overrides.clear()
+
+    check = pg_session_factory()
+    try:
+        current = check.get(AutomationExecution, execution.id)
+        attempts = check.scalar(select(func.count()).select_from(AutomationExecutionAttempt))
+        if cancelled.status_code == 200:
+            assert cancelled.json()["status"] == "cancelled"
+            assert claimed is None
+            assert current.status == "cancelled"
+            assert attempts == 0
+        else:
+            assert cancelled.status_code == 409
+            assert claimed is not None and claimed.execution_id == execution.id
+            assert current.status == "running"
+            assert attempts == 1
+    finally:
+        check.close()
+
+
+def test_history_keyset_pagination_is_stable_when_new_execution_is_inserted(
+    pg_session_factory, pg_db
+):
+    user, automation, first_row = _execution(pg_db, action="record_activity")
+    stable_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    first_row.created_at = stable_time
+    first_row.triggered_at = stable_time
+    first_row.available_at = stable_time
+    automation.run_sequence = 3
+    original_rows = [first_row]
+    for sequence in (2, 3):
+        row = AutomationExecution(
+            user_id=user.id,
+            automation_id=automation.id,
+            status="queued",
+            trigger_type="manual",
+            definition_version=automation.definition_version,
+            run_sequence=sequence,
+            idempotency_key=str(uuid4()),
+            triggered_at=stable_time,
+            created_at=stable_time,
+            available_at=stable_time,
+            max_attempts=3,
+            action_snapshot={"action_type": "record_activity", "automation_name": automation.name},
+            automation_name_snapshot=automation.name,
+        )
+        pg_db.add(row)
+        original_rows.append(row)
+    pg_db.commit()
+    original_ids = sorted((row.id for row in original_rows), reverse=True)
+
+    _install_postgres_app_db_override(pg_session_factory)
+    headers = {"Authorization": f"Bearer {create_access_token(user.id)}"}
+    try:
+        with TestClient(app) as client:
+            first_page = client.get("/automations/executions?limit=1", headers=headers)
+            assert first_page.status_code == 200
+            assert first_page.json()["items"][0]["execution_id"] == str(original_ids[0])
+
+            inserted_after_page = AutomationExecution(
+                user_id=user.id,
+                automation_id=automation.id,
+                status="queued",
+                trigger_type="manual",
+                definition_version=automation.definition_version,
+                run_sequence=4,
+                idempotency_key=str(uuid4()),
+                triggered_at=stable_time,
+                created_at=stable_time,
+                available_at=stable_time,
+                max_attempts=3,
+                action_snapshot={"action_type": "record_activity", "automation_name": automation.name},
+                automation_name_snapshot=automation.name,
+            )
+            writer = pg_session_factory()
+            try:
+                stored_automation = writer.get(Automation, automation.id)
+                stored_automation.run_sequence = 4
+                writer.add(inserted_after_page)
+                writer.commit()
+                inserted_id = inserted_after_page.id
+            finally:
+                writer.close()
+
+            cursor = first_page.json()["next_cursor"]
+            second_page = client.get(
+                f"/automations/executions?limit=1&cursor={cursor}", headers=headers
+            )
+            assert second_page.status_code == 200
+            assert second_page.json()["items"][0]["execution_id"] == str(original_ids[1])
+            assert second_page.json()["items"][0]["execution_id"] != str(inserted_id)
+            third_page = client.get(
+                f"/automations/executions?limit=1&cursor={second_page.json()['next_cursor']}",
+                headers=headers,
+            )
+            assert third_page.status_code == 200
+            assert third_page.json()["items"][0]["execution_id"] == str(original_ids[2])
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_concurrent_distinct_key_enqueue_api_allocates_sequences(pg_session_factory):
     user_id, automation_id = _enqueue_test_automation(pg_session_factory)
     _worker(pg_session_factory)

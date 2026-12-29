@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+import logging
 import random
 from uuid import UUID
 
@@ -14,6 +15,7 @@ from backend.app.database import SessionLocal
 from backend.app.models.automation_execution import AutomationExecution, AutomationExecutionAttempt
 from backend.app.models.automation_worker import AutomationWorkerInstance
 from backend.app.models.workspace_ext import Automation
+from backend.app.observability import log_event
 from backend.app.services.automation_actions import AutomationActionError, execute_action_snapshot, validate_action_snapshot
 from backend.app.services.automation_execution import (
     ExecutionErrorCategory,
@@ -21,9 +23,36 @@ from backend.app.services.automation_execution import (
     validate_transition,
 )
 from backend.app.services.automation_workers import WORKER_REGISTRY_VERSION, WORKER_SCHEMA_REVISION
+from backend.app.services.notifications import create_notification_once
+from backend.app.services.learning_signals import record_learning_signal
 
 RECOVERY_SCAN_BATCH_SIZE = 32
 RecoveryCursor = tuple[datetime, int]
+logger = logging.getLogger("synapse.execution")
+
+
+def _notify_terminal(db: Session, execution: AutomationExecution, status: str) -> None:
+    if status not in {"succeeded", "failed", "cancelled"}:
+        return
+    create_notification_once(
+        db,
+        user_id=execution.user_id,
+        event_key=f"automation-execution:{execution.id}:{status}",
+        event_type={
+            "succeeded": "automation.succeeded",
+            "failed": "automation.failed",
+            "cancelled": "automation.cancelled",
+        }[status],
+    )
+    record_learning_signal(
+        db,
+        user_id=execution.user_id,
+        signal_type="automation_outcome",
+        source_type="automation_execution",
+        source_ref=str(execution.id),
+        signal_key=f"automation.{status}",
+        outcome="positive" if status == "succeeded" else "negative" if status == "failed" else "neutral",
+    )
 
 
 @dataclass(frozen=True)
@@ -152,8 +181,12 @@ def claim_one(db: Session, worker_id: UUID) -> ClaimedExecution | None:
             execution.error_category = payload["error_category"]
             execution.error_summary = payload["error_summary"]
             _publish_latest_summary(automation, execution, "cancelled", now)
+            _notify_terminal(db, execution, "cancelled")
             nested.commit()
             db.commit()
+            log_event(logger, logging.INFO, "execution_cancelled", execution_id=str(execution.id),
+                      automation_id=str(execution.automation_id), execution_status="cancelled",
+                      error_category=payload["error_category"])
             return None
         if not action_type or action_type not in (worker.supported_actions or []):
             _transition(execution, "failed")
@@ -162,8 +195,12 @@ def claim_one(db: Session, worker_id: UUID) -> ClaimedExecution | None:
             execution.error_category = payload["error_category"]
             execution.error_summary = payload["error_summary"]
             _publish_latest_summary(automation, execution, "failed", now)
+            _notify_terminal(db, execution, "failed")
             nested.commit()
             db.commit()
+            log_event(logger, logging.WARNING, "execution_failed", execution_id=str(execution.id),
+                      automation_id=str(execution.automation_id), execution_status="failed",
+                      error_category=payload["error_category"])
             return None
 
         attempt_number = execution.attempt_count + 1
@@ -186,6 +223,10 @@ def claim_one(db: Session, worker_id: UUID) -> ClaimedExecution | None:
         )
         nested.commit()
         db.commit()
+        log_event(logger, logging.INFO, "attempt_started", execution_id=str(execution.id),
+                  automation_id=str(execution.automation_id), execution_status="running",
+                  attempt_number=attempt_number,
+                  queue_wait_ms=max(0, int((now - execution.created_at).total_seconds() * 1000)))
         return ClaimedExecution(execution.id, automation.id, execution.user_id, attempt_number, worker_id)
     db.rollback()
     return None
@@ -276,7 +317,7 @@ def execute_claim(db: Session, claim: ClaimedExecution) -> str | None:
         return "cancelled"
 
     try:
-        execute_action_snapshot(
+        result_summary = execute_action_snapshot(
             db,
             user_id=execution.user_id,
             automation_id=execution.automation_id,
@@ -291,9 +332,15 @@ def execute_claim(db: Session, claim: ClaimedExecution) -> str | None:
         attempt.status = "succeeded"
         attempt.finished_at = now
         attempt.lease_expires_at = None
+        attempt.result_summary = result_summary
         if automation.run_sequence == execution.run_sequence:
             _publish_latest_summary(automation, execution, "completed", now)
+        _notify_terminal(db, execution, "succeeded")
         db.commit()
+        log_event(logger, logging.INFO, "execution_succeeded", execution_id=str(execution.id),
+                  automation_id=str(execution.automation_id), execution_status="succeeded",
+                  attempt_number=claim.attempt_number,
+                  duration_ms=max(0, int((now - attempt.started_at).total_seconds() * 1000)))
         return "succeeded"
     except AutomationActionError:
         db.rollback()
@@ -327,7 +374,11 @@ def _finish_cancelled(db: Session, execution: AutomationExecution, attempt: Auto
     _publish_latest_summary(
         db.get(Automation, execution.automation_id), execution, "cancelled", now
     )
+    _notify_terminal(db, execution, "cancelled")
     db.commit()
+    log_event(logger, logging.INFO, "execution_cancelled", execution_id=str(execution.id),
+              automation_id=str(execution.automation_id), execution_status="cancelled",
+              attempt_number=attempt.attempt_number, error_category="cancelled")
 
 
 def _retry_delay(attempt_number: int) -> float:
@@ -383,7 +434,14 @@ def _record_failure(
             _publish_latest_summary(
                 automation, execution, "cancelled" if cancelled else "failed", now
             )
+            _notify_terminal(db, execution, "cancelled" if cancelled else "failed")
         db.commit()
+        event = "execution_cancelled" if cancelled else "attempt_retry_scheduled" if can_retry else "execution_failed"
+        level = logging.INFO if cancelled or can_retry else logging.WARNING
+        log_event(logger, level, event, execution_id=str(execution.id),
+                  automation_id=str(execution.automation_id), execution_status=execution.status,
+                  attempt_number=claim.attempt_number, error_category=payload["error_category"],
+                  retry_in_ms=int((execution.available_at - now).total_seconds() * 1000) if can_retry else None)
         return execution.status
     except Exception:
         if db is not None:
@@ -507,7 +565,25 @@ def recover_expired_batch(
         execution.lease_owner = None
         execution.lease_expires_at = None
         execution.heartbeat_at = now
+        if execution.status in {"failed", "cancelled"}:
+            _notify_terminal(db, execution, execution.status)
         db.commit()
+        log_event(logger, logging.WARNING, "attempt_abandoned", execution_id=str(execution.id),
+                  automation_id=str(execution.automation_id), execution_status=execution.status,
+                  attempt_number=execution.attempt_count, error_category=payload["error_category"])
+        if execution.status == "failed":
+            log_event(logger, logging.WARNING, "execution_failed", execution_id=str(execution.id),
+                      automation_id=str(execution.automation_id), execution_status="failed",
+                      attempt_number=execution.attempt_count, error_category=payload["error_category"])
+        elif execution.status == "cancelled":
+            log_event(logger, logging.INFO, "execution_cancelled", execution_id=str(execution.id),
+                      automation_id=str(execution.automation_id), execution_status="cancelled",
+                      attempt_number=execution.attempt_count, error_category="cancelled")
+        elif execution.status == "retrying":
+            log_event(logger, logging.INFO, "attempt_retry_scheduled", execution_id=str(execution.id),
+                      automation_id=str(execution.automation_id), execution_status="retrying",
+                      attempt_number=execution.attempt_count, error_category=payload["error_category"],
+                      retry_in_ms=max(0, int((execution.available_at - now).total_seconds() * 1000)))
         recovered_count += 1
 
     db.rollback()

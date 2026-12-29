@@ -230,12 +230,15 @@ Durable enqueue readiness requires at least one fresh `ready` registry row with 
 
 ### PostgreSQL integration tests
 
-The fast backend suite uses SQLite and cannot establish PostgreSQL locking, `SKIP LOCKED`, or isolation behavior. Run those tests only against a dedicated disposable PostgreSQL 17 database using the explicit `SYNAPSE_TEST_DATABASE_URL`; the fixture refuses production-like names and non-local/non-CI hosts. For example, after creating a disposable database named `synapse_test_integration` and applying no production data:
+The fast backend suite uses SQLite and cannot establish PostgreSQL locking, `SKIP LOCKED`, or isolation behavior. Run those tests only against a newly created, empty disposable PostgreSQL 17 database using `SYNAPSE_TEST_DATABASE_URL`, `SYNAPSE_TEST_DATABASE_NAME`, and the exact disposable confirmation described in `docs/POSTGRES_TESTING.md`. The fixture creates a random schema per test and drops only that schema. Never point it at the development database or an existing acceptance database.
 
 ```bash
-SYNAPSE_TEST_DATABASE_URL='postgresql+psycopg://test_user:test_password@127.0.0.1:5432/synapse_test_integration' .venv/bin/python -m pytest backend/tests/postgres -m postgres -q
+export SYNAPSE_TEST_DATABASE_NAME=synapse_test_integration
+export SYNAPSE_TEST_DATABASE_URL='postgresql+psycopg://<local-test-user>:<URL-encoded-password>@127.0.0.1:5433/synapse_test_integration'
+export SYNAPSE_TEST_DATABASE_DISPOSABLE=I_CONFIRM_THIS_IS_AN_EMPTY_DISPOSABLE_TEST_DATABASE
+ENVIRONMENT=test .venv/bin/python -m pytest backend/tests/postgres -m postgres -q
 ```
 
-The dedicated fixture creates and drops test schema objects in that database. Never point it at the normal development or production database. CI runs this suite against its isolated PostgreSQL 17 service. A passing SQLite suite does not replace this test.
+Replace the credential placeholders locally and do not put real passwords in command history. CI uses a dedicated database separate from the migration-verification database. A passing SQLite suite does not replace this test.
 
 For readiness troubleshooting, inspect the worker process logs and its registry row using the normal database operator account; do not print connection strings or secrets. Verify the worker schema revision matches the Alembic head, the registry is `ready`, the database-generated heartbeat is fresh, and `supported_actions` contains the action. A non-ready worker does not authorize enqueue.

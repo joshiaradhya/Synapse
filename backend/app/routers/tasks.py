@@ -15,6 +15,8 @@ from backend.app.schemas.planning import (
 )
 from backend.app.security import get_current_user
 from backend.app.services.activity import record_activity
+from backend.app.services.notifications import create_notification_once
+from backend.app.services.learning_signals import record_learning_signal
 
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
@@ -120,7 +122,7 @@ def patch_task(
     current_user: User = Depends(get_current_user),
 ):
     task = db.scalar(
-        select(Task).where(Task.id == task_id, Task.user_id == current_user.id)
+        select(Task).where(Task.id == task_id, Task.user_id == current_user.id).with_for_update()
     )
     if task is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Task not found")
@@ -157,7 +159,7 @@ def patch_task(
         else "updated"
     )
     try:
-        record_activity(
+        activity = record_activity(
             db,
             user_id=current_user.id,
             module="tasks",
@@ -170,6 +172,23 @@ def patch_task(
                 else f"Updated task '{task.title}'"
             ),
         )
+        db.flush()
+        if action == "completed":
+            create_notification_once(
+                db,
+                user_id=current_user.id,
+                event_key=f"activity:{activity.id}",
+                event_type="task.completed",
+            )
+            record_learning_signal(
+                db,
+                user_id=current_user.id,
+                signal_type="task_outcome",
+                source_type="task",
+                source_ref=str(activity.id),
+                signal_key="task.completed",
+                outcome="positive",
+            )
         db.commit()
         db.refresh(task)
     except SQLAlchemyError:

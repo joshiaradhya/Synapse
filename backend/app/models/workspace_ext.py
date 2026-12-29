@@ -110,6 +110,10 @@ class UserSettings(Base):
             "appearance IN ('dark', 'light', 'system')",
             name="ck_user_settings_appearance",
         ),
+        CheckConstraint("density IN ('comfortable', 'compact')", name="ck_user_settings_density"),
+        CheckConstraint("accent_color IN ('violet', 'blue', 'teal', 'amber')", name="ck_user_settings_accent"),
+        CheckConstraint("font_scale IN (90, 100, 110, 125)", name="ck_user_settings_font_scale"),
+        CheckConstraint("default_landing_page IN ('home', 'tasks-goals', 'research', 'learning', 'automations')", name="ck_user_settings_landing_page"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -131,6 +135,12 @@ class UserSettings(Base):
     memory_auto_context: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default="true", nullable=False
     )
+    default_landing_page: Mapped[str] = mapped_column(String(24), default="home", server_default="home", nullable=False)
+    density: Mapped[str] = mapped_column(String(16), default="comfortable", server_default="comfortable", nullable=False)
+    accent_color: Mapped[str] = mapped_column(String(16), default="violet", server_default="violet", nullable=False)
+    font_scale: Mapped[int] = mapped_column(Integer, default=100, server_default="100", nullable=False)
+    reduced_motion: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
+    high_contrast: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false", nullable=False)
     privacy_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False

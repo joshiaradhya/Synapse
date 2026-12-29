@@ -43,6 +43,13 @@ def _enable_sqlite_foreign_keys(dbapi_connection, _connection_record):
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
+    # PostgreSQL uses its native btrim() in the normalized-email expression
+    # index. Provide the equivalent deterministic function for SQLite unit tests.
+    dbapi_connection.create_function(
+        "btrim", 2,
+        lambda value, chars: value.strip(chars) if isinstance(value, str) else value,
+        deterministic=True,
+    )
 
 TestingSessionLocal = sessionmaker(
     bind=test_engine,
@@ -63,7 +70,22 @@ def db_session():
         yield db
     finally:
         db.close()
+        # Execution retry lineage is self-referential. Disable FK enforcement
+        # only while dropping this disposable in-memory test schema so a
+        # parent/child test row cannot prevent teardown.
+        raw = test_engine.raw_connection()
+        try:
+            raw.execute("PRAGMA foreign_keys=OFF")
+            raw.commit()
+        finally:
+            raw.close()
         Base.metadata.drop_all(bind=test_engine)
+        raw = test_engine.raw_connection()
+        try:
+            raw.execute("PRAGMA foreign_keys=ON")
+            raw.commit()
+        finally:
+            raw.close()
 
 
 # Override the application's database dependency

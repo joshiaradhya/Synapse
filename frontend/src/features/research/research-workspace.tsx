@@ -117,7 +117,7 @@ export function ResearchWorkspace() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Research"
-        description="Locally stored research projects, questions, and cited sources. External scholarly APIs (e.g. arXiv) are not yet connected."
+        description="Keep research questions, project progress, and cited source links together. Automatic paper search and scholarly database connections are not available yet."
         badge={<Badge variant="success" dot>Live API</Badge>}
       />
 
@@ -177,7 +177,7 @@ export function ResearchWorkspace() {
             <EmptyState
               icon={<Microscope className="h-5 w-5" />}
               title="No research project selected"
-              description="Create a local research project to organize questions, progress, and cited sources."
+              description="Create a project to keep its research question, progress, and cited source links together in your account."
             />
           ) : (
             <Card elevated>

@@ -64,6 +64,9 @@ class AutomationExecution(Base):
         UniqueConstraint(
             "automation_id", "run_sequence", name="uq_automation_executions_automation_run_sequence"
         ),
+        UniqueConstraint(
+            "retry_of_execution_id", name="uq_automation_executions_retry_child"
+        ),
         Index(
             "ix_automation_executions_claim",
             "available_at", "created_at", "id",
@@ -101,6 +104,7 @@ class AutomationExecution(Base):
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     action_snapshot: Mapped[dict] = mapped_column(JsonDocument, nullable=False)
+    automation_name_snapshot: Mapped[str | None] = mapped_column(String(120))
     error_category: Mapped[str | None] = mapped_column(String(64))
     error_summary: Mapped[str | None] = mapped_column(String(500))
     retry_of_execution_id: Mapped[int | None] = mapped_column(BigInteger)

@@ -8,6 +8,7 @@ export type NavIconName =
   | "check-square"
   | "compass"
   | "activity"
+  | "credit-card"
   | "settings"
   | "microscope"
   | "graduation-cap"

@@ -228,7 +228,7 @@ export function MemoryWorkspace() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Memory"
-        description="Persistent, user-controlled memories served live from FastAPI (/memory/) via the authenticated BFF."
+        description="Save and manage personal facts and context in your account. You control what is stored, updated, or removed."
         badge={
           <Badge variant="success" dot>
             Live API
@@ -347,8 +347,8 @@ export function MemoryWorkspace() {
           title={appliedCategory || searchQuery ? "No matching memories" : "No memories yet"}
           description={
             appliedCategory || searchQuery
-              ? "Adjust your category filter, archive tab, or local search query."
-              : "Capture your first personal memory to persist context across your Synapse workspace."
+              ? "Try another category, switch between active and archived memories, or change your search words."
+              : "Save a useful fact, preference, or piece of context so it remains available in your Synapse workspace."
           }
           action={
             <Button variant="primary" size="sm" onClick={handleOpenCreate}>

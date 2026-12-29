@@ -14,7 +14,7 @@ class ActivityEvent(Base):
             name="ck_activity_events_module",
         ),
         CheckConstraint(
-            "action IN ('created', 'updated', 'archived', 'restored', 'deleted', 'completed')",
+            "action IN ('created', 'updated', 'archived', 'restored', 'deleted', 'completed', 'consolidated')",
             name="ck_activity_events_action",
         ),
         Index("ix_activity_events_user_created", "user_id", "created_at"),

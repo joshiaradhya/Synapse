@@ -8,7 +8,7 @@ export default function NotFound() {
       <EmptyState
         icon={<Compass className="h-5 w-5" />}
         title="Page not found"
-        description="The requested Synapse route does not exist."
+        description="We could not find that page. Check the address or return to your workspace."
         action={
           <Link
             href="/home"

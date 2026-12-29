@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from backend.app.models.automation_worker import AutomationWorkerInstance
 
 WORKER_REGISTRY_VERSION = "automation-actions-v1"
-WORKER_SCHEMA_REVISION = "b6a4e2d9c710"
+WORKER_SCHEMA_REVISION = "e4b2c9a71d53"
 WORKER_ACTIONS = ("create_task", "record_activity")
 
 

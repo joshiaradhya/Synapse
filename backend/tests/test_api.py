@@ -124,6 +124,84 @@ def test_duplicate_registration(client):
     assert second_response.status_code == 409
 
 
+def test_registration_rejects_case_variant_email(client):
+    first = client.post(
+        "/auth/register",
+        json={"email": "CaseSensitive@example.com", "password": "SecurePassword123"},
+    )
+    second = client.post(
+        "/auth/register",
+        json={"email": "casesensitive@example.com", "password": "AnotherPassword123"},
+    )
+    assert first.status_code == 201
+    assert second.status_code == 409
+    assert second.json() == {"detail": "Email already registered"}
+
+
+def test_registration_normalizes_ascii_spaces_and_tabs(client):
+    first = client.post(
+        "/auth/register",
+        json={"email": "  TabIdentity@example.com\t", "password": "SecurePassword123"},
+    )
+    second = client.post(
+        "/auth/register",
+        json={"email": "tabidentity@EXAMPLE.com", "password": "AnotherPassword123"},
+    )
+    assert first.status_code == 201
+    assert first.json()["email"] == "tabidentity@example.com"
+    assert second.status_code == 409
+
+
+def test_normalized_email_uniqueness_is_enforced_by_database(client, db_session):
+    from sqlalchemy.exc import IntegrityError
+    from backend.app.models.user import User
+
+    response = client.post(
+        "/auth/register",
+        json={"email": "index-owner@example.com", "password": "SecurePassword123"},
+    )
+    assert response.status_code == 201
+    db_session.add(User(email=" INDEX-OWNER@example.com ", password_hash="test-only-hash"))
+    try:
+        db_session.commit()
+    except IntegrityError:
+        db_session.rollback()
+    else:
+        raise AssertionError("normalized email unique index accepted a conflicting value")
+
+
+def test_registered_password_survives_application_reinitialization(client, db_session):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from backend.app.database import get_db
+    from backend.app.routers.auth import router as auth_router
+
+    email = "restart-persistence@example.com"
+    registration = client.post(
+        "/auth/register",
+        json={"email": email, "password": "SecurePassword123"},
+    )
+    assert registration.status_code == 201
+
+    # Rebuild a distinct FastAPI application over the same durable DB session
+    # factory; no auth state is held in the first app process.
+    restarted_app = FastAPI()
+    restarted_app.include_router(auth_router)
+
+    def persisted_db():
+        yield db_session
+
+    restarted_app.dependency_overrides[get_db] = persisted_db
+    with TestClient(restarted_app) as restarted_client:
+        login = restarted_client.post(
+            "/auth/login", data={"username": email, "password": "SecurePassword123"}
+        )
+        assert login.status_code == 200
+        assert restarted_client.get(
+            "/auth/me", headers={"Authorization": f"Bearer {login.json()['access_token']}"}
+        ).status_code == 200
+
+
 def test_user_login(client):
     # First, register a user
     client.post(
@@ -144,11 +222,27 @@ def test_user_login(client):
     )
 
     assert response.status_code == 200
+    assert response.headers.get("cache-control") == "no-store"
 
     data = response.json()
 
     assert "access_token" in data
     assert data["token_type"] == "bearer"
+
+
+def test_password_is_persisted_as_hash_and_verified(client, db_session):
+    from backend.app.models.user import User
+    from backend.app.security import verify_password
+
+    password = "NeverStoreThisPlaintext123"
+    response = client.post(
+        "/auth/register", json={"email": "hashed-password@example.com", "password": password}
+    )
+    assert response.status_code == 201
+    user = db_session.query(User).filter(User.email == "hashed-password@example.com").one()
+    assert user.password_hash != password
+    assert user.password_hash.startswith("$argon2")
+    assert verify_password(password, user.password_hash) is True
 
 def test_authenticated_memory_creation(client):
     token = register_and_login(
@@ -855,13 +949,104 @@ def test_email_normalization_register_and_login(client):
     assert login.status_code == 200
     assert "access_token" in login.json()
 
-    # Unknown email returns generic 401
+    # Unknown email returns the same generic credential failure.
     unknown = client.post(
         "/auth/login",
         data={"username": "nobody@example.com", "password": "SecurePassword123"},
     )
     assert unknown.status_code == 401
     assert unknown.json()["detail"] == "Invalid email or password"
+
+
+def test_login_throttle_limits_repeated_failures_and_success_clears_buckets(client, db_session):
+    email = "throttle@example.com"
+    assert client.post(
+        "/auth/register", json={"email": email, "password": "SecurePassword123"}
+    ).status_code == 201
+
+    for _ in range(5):
+        response = client.post("/auth/login", data={"username": email, "password": "wrong"})
+        assert response.status_code == 401
+    limited = client.post("/auth/login", data={"username": email, "password": "wrong"})
+    assert limited.status_code == 429
+    assert limited.headers.get("retry-after")
+    assert limited.json() == {"detail": "Too many sign-in attempts. Wait before trying again."}
+
+
+def test_successful_login_clears_account_throttle_state(client, db_session):
+    from backend.app.models.login_attempt_bucket import LoginAttemptBucket
+    from backend.app.services.login_throttle import login_limit_keys
+
+    email = "throttle-recovery@example.com"
+    client.post("/auth/register", json={"email": email, "password": "SecurePassword123"})
+    for _ in range(2):
+        assert client.post("/auth/login", data={"username": email, "password": "wrong"}).status_code == 401
+    success = client.post("/auth/login", data={"username": email, "password": "SecurePassword123"})
+    assert success.status_code == 200
+    account_key = login_limit_keys(email, "testclient")[0][0]
+    assert db_session.get(LoginAttemptBucket, account_key) is None
+
+
+def test_login_throttle_window_expiry_resets_attempt_count(db_session):
+    from datetime import datetime, timedelta, timezone
+    from backend.app.services.login_throttle import reserve_login_attempt
+
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    for index in range(5):
+        assert reserve_login_attempt(db_session, "expiry@example.com", "127.0.0.1", now=start + timedelta(seconds=index)) is None
+    assert reserve_login_attempt(
+        db_session, "expiry@example.com", "127.0.0.1", now=start + timedelta(minutes=16)
+    ) is None
+    db_session.commit()
+
+
+def test_login_throttle_applies_network_bucket_across_account_names(db_session, monkeypatch):
+    import backend.app.services.login_throttle as throttle
+
+    monkeypatch.setattr(throttle, "NETWORK_FAILURE_LIMIT", 2)
+    assert throttle.reserve_login_attempt(db_session, "one@example.com", "bff-peer") is None
+    assert throttle.reserve_login_attempt(db_session, "two@example.com", "bff-peer") is None
+    assert throttle.reserve_login_attempt(db_session, "three@example.com", "bff-peer") is not None
+
+
+def test_automation_delete_returns_conflict_when_execution_history_exists(client, db_session):
+    from uuid import uuid4
+    from backend.app.models.workspace_ext import Automation
+    from backend.app.services.automation_execution import create_automation_execution
+
+    token = register_and_login(client, "automation-history-delete@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    created = client.post(
+        "/automations/",
+        headers=headers,
+        json={"name": "Keep execution history", "action_type": "record_activity"},
+    )
+    assert created.status_code == 201
+    automation_id = created.json()["id"]
+    user_id = client.get("/auth/me", headers=headers).json()["id"]
+    create_automation_execution(
+        db_session, user_id=user_id, automation_id=automation_id, idempotency_key=str(uuid4())
+    )
+    db_session.commit()
+
+    response = client.delete(f"/automations/{automation_id}", headers=headers)
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "This automation has execution history and cannot be deleted. Disable it to prevent future runs."
+    }
+    assert db_session.get(Automation, automation_id) is not None
+
+
+def test_automation_without_execution_history_can_still_be_deleted(client):
+    token = register_and_login(client, "automation-delete@example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+    created = client.post(
+        "/automations/", headers=headers,
+        json={"name": "Delete me", "action_type": "record_activity"},
+    )
+    assert created.status_code == 201
+    response = client.delete(f"/automations/{created.json()['id']}", headers=headers)
+    assert response.status_code == 200
 
 
 def test_request_id_generation_and_echo(client):

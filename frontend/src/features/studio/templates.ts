@@ -11,7 +11,7 @@ export const STUDIO_TEMPLATES: readonly TemplateOption[] = [
   {
     id: "blank",
     label: "Blank canvas",
-    description: "Start from an open infinite canvas.",
+    description: "Begin with an empty canvas and add the ideas, shapes, and connections you need.",
     build: () => ({
       nodes: [],
       edges: [],
@@ -21,7 +21,7 @@ export const STUDIO_TEMPLATES: readonly TemplateOption[] = [
   {
     id: "flowchart",
     label: "Flowchart",
-    description: "Decision flow with start, process, branch, and end nodes.",
+    description: "Map a process from its starting point through actions and decisions to an outcome.",
     build: () => ({
       nodes: [
         { id: "start", type: "terminal", position: { x: 260, y: 40 }, data: { label: "Start" } },
@@ -45,7 +45,7 @@ export const STUDIO_TEMPLATES: readonly TemplateOption[] = [
   {
     id: "mind_map",
     label: "Mind map",
-    description: "Central concept branching into connected ideas.",
+    description: "Place a main idea at the center and connect related topics, questions, or next steps.",
     build: () => ({
       nodes: [
         { id: "core", type: "terminal", position: { x: 300, y: 220 }, data: { label: "Central Topic" } },
@@ -66,7 +66,7 @@ export const STUDIO_TEMPLATES: readonly TemplateOption[] = [
   {
     id: "architecture",
     label: "System architecture",
-    description: "Web client, BFF layer, FastAPI backend, and PostgreSQL.",
+    description: "A sample view of a web app, its server-side API layer, application service, and database.",
     build: () => ({
       nodes: [
         { id: "grp", type: "group", position: { x: 20, y: 20 }, width: 760, height: 320, data: { label: "Synapse Modular Monolith" } },
@@ -87,7 +87,7 @@ export const STUDIO_TEMPLATES: readonly TemplateOption[] = [
   {
     id: "process",
     label: "Process diagram",
-    description: "Sequential workflow stages from input to outcome.",
+    description: "Show the stages that turn an initial input into a completed outcome.",
     build: () => ({
       nodes: [
         { id: "p1", type: "terminal", position: { x: 40, y: 180 }, data: { label: "Think" } },

@@ -13,11 +13,15 @@ import uuid
 from backend.app.observability import configure_logging, log_event, normalize_request_id, request_id_var
 from backend.app.routers import (
     activity,
+    ai,
     auth,
     goals,
     knowledge,
     learning,
     memory,
+    mcp,
+    notifications,
+    profile,
     research,
     studio,
     tasks,
@@ -33,8 +37,11 @@ configure_logging()
 logger = logging.getLogger("synapse.request")
 
 
-def _is_execution_enqueue_path(path: str) -> bool:
-    return bool(re.fullmatch(r"/automations/\d+/executions", path))
+def _is_durable_execution_path(path: str) -> bool:
+    return bool(re.fullmatch(
+        r"/automations/(?:executions|\d+/executions(?:/\d+(?:/(?:attempts|cancel|retry))?)?)",
+        path,
+    ))
 
 
 @app.middleware("http")
@@ -55,7 +62,7 @@ async def request_context_middleware(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error_handler(request: Request, exc: RequestValidationError):
-    if _is_execution_enqueue_path(request.url.path):
+    if _is_durable_execution_path(request.url.path):
         return JSONResponse(
             status_code=422,
             content={"error_category": "invalid_request", "detail": "The execution request is invalid."},
@@ -70,7 +77,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 @app.exception_handler(HTTPException)
 async def expected_http_error_handler(request: Request, exc: HTTPException):
-    if _is_execution_enqueue_path(request.url.path):
+    if _is_durable_execution_path(request.url.path):
         categories = {
             401: ("authentication_required", "Authentication is required."),
             403: ("csrf_failed", "Request verification failed."),
@@ -91,7 +98,7 @@ async def unexpected_error_handler(request: Request, exc: Exception):
     log_event(logging.getLogger("synapse.errors"), logging.ERROR, "unhandled_exception",
               method=request.method, route=getattr(request.scope.get("route"), "path", "unmatched"),
               status_code=500, error_category=type(exc).__name__)
-    if _is_execution_enqueue_path(request.url.path):
+    if _is_durable_execution_path(request.url.path):
         return JSONResponse(
             status_code=500,
             content={"error_category": "internal_error", "detail": "The request could not be completed."},
@@ -100,6 +107,8 @@ async def unexpected_error_handler(request: Request, exc: Exception):
 
 app.include_router(auth.router)
 app.include_router(memory.router)
+app.include_router(mcp.router)
+app.include_router(ai.router)
 app.include_router(knowledge.router)
 app.include_router(goals.router)
 app.include_router(tasks.router)
@@ -110,6 +119,8 @@ app.include_router(learning.router)
 app.include_router(workspace_ext.integrations_router)
 app.include_router(workspace_ext.automations_router)
 app.include_router(workspace_ext.settings_router)
+app.include_router(notifications.router)
+app.include_router(profile.router)
 
 @app.get("/")
 def welcome():

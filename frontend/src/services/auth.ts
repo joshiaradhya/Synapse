@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/api-client";
-import type { SessionResponse, User } from "@/types/api";
+import type { AuthSessionList, SessionResponse, User } from "@/types/api";
 
 export async function registerUser(email: string, password: string): Promise<User> {
   return apiRequest<User>("/api/auth/register", {
@@ -26,3 +26,11 @@ export async function fetchSession(): Promise<SessionResponse> {
     method: "GET",
   });
 }
+
+export const listAuthSessions = () => apiRequest<AuthSessionList>("/api/auth/sessions");
+
+export const revokeAuthSession = (sessionId: string) =>
+  apiRequest<void>(`/api/auth/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+
+export const revokeOtherAuthSessions = () =>
+  apiRequest<{ revoked_count: number }>("/api/auth/sessions", { method: "POST" });

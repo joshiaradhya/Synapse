@@ -272,7 +272,7 @@ export function KnowledgeWorkspace() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Knowledge"
-        description="Organize structured collections, topics, notes, and cited sources in PostgreSQL."
+        description="Keep research notes, references, and topics in collections, with source details that make information easier to revisit."
         badge={
           <Badge variant="success" dot>
             Live API
@@ -430,7 +430,7 @@ export function KnowledgeWorkspace() {
             <EmptyState
               icon={<BookOpen className="h-5 w-5" />}
               title="No knowledge entries yet"
-              description="Capture structured notes, references, and topics. Deleting a collection preserves its entries as Unfiled."
+              description="Save a note or reference and group it by topic. If you remove a collection, its entries remain available in Unfiled."
               action={
                 <Button
                   variant="primary"

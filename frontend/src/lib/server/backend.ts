@@ -76,6 +76,7 @@ export async function proxyAuthenticatedRequest(
   if (!token) {
     const response = NextResponse.json({ detail: "Authentication required" }, { status: 401 });
     response.headers.set("X-Request-ID", requestId);
+    response.headers.set("Cache-Control", "private, no-store");
     return response;
   }
 
@@ -91,12 +92,21 @@ export async function proxyAuthenticatedRequest(
       { status: 502 }
     );
     response.headers.set("X-Request-ID", requestId);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
+
+  if (upstream.status === 204 || upstream.status === 205 || upstream.status === 304) {
+    const response = new NextResponse(null, { status: upstream.status });
+    response.headers.set("X-Request-ID", requestId);
+    response.headers.set("Cache-Control", "private, no-store");
     return response;
   }
 
   const data = await parseJsonSafe(upstream);
   const response = NextResponse.json(data, { status: upstream.status });
   response.headers.set("X-Request-ID", requestId);
+  response.headers.set("Cache-Control", "private, no-store");
   for (const [name, value] of Object.entries(safeExecutionResponseHeaders(
     upstream.headers.get("location"), upstream.headers.get("idempotency-replayed")
   ))) {

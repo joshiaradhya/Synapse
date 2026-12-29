@@ -1,12 +1,38 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
+import { useTheme } from "@/components/ui/theme-provider";
+import { getSettings } from "@/services/workspace-ext";
+import type { UserSettings } from "@/types/api";
+
+export function applyUserAppearance(settings: Pick<UserSettings, "density" | "accent_color" | "font_scale" | "reduced_motion" | "high_contrast">) {
+  const root = document.documentElement;
+  root.dataset.density = settings.density;
+  root.dataset.accent = settings.accent_color;
+  root.dataset.fontScale = String(settings.font_scale / 100);
+  root.dataset.reducedMotion = String(settings.reduced_motion);
+  root.dataset.highContrast = String(settings.high_contrast);
+  root.style.setProperty("--synapse-font-scale", String(settings.font_scale / 100));
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
+  const { setTheme } = useTheme();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getSettings().then((settings) => {
+      if (cancelled) return;
+      setTheme(settings.appearance);
+      applyUserAppearance(settings);
+    }).catch(() => {
+      // Application defaults remain usable if preference loading is unavailable.
+    });
+    return () => { cancelled = true; };
+  }, [setTheme]);
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-surface text-on-surface">

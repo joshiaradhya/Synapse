@@ -245,3 +245,17 @@ No automatic deployment, worker startup, or enqueue activation is implied by thi
 - **M2-F:** frontend status and execution-history UI.
 
 The API never reports a queued execution as completed. Attempts are at-least-once; exactly-once external effects are not promised.
+
+## M2-E implementation addendum
+
+M2-E implementation in this repository adds these authenticated routes while keeping the synchronous `/automations/{automation_id}/run` route unchanged:
+
+- `GET /automations/executions`: owner-scoped list. Supports optional `automation_id`, repeated `status` filters, UTC `created_from` inclusive and `created_before` exclusive bounds, `limit` default 50/max 100, and `cursor`. Ordering is `(created_at DESC, id DESC)`. Cursor payloads are opaque, HMAC-signed, bounded, and bound to the normalized filters. Every request still applies the authenticated owner predicate.
+- `GET /automations/{automation_id}/executions/{execution_id}`: detail with state/timestamps, trigger type, definition version, sequence, attempt policy, safe action snapshot projection, nullable historical name snapshot, safe result/error summaries, and retry lineage. It does not return worker or lease fields.
+- `GET /automations/{automation_id}/executions/{execution_id}/attempts`: bounded by `max_attempts`, ordered ascending by attempt number, with string BIGINT attempt IDs and safe summary fields only.
+- `POST /automations/{automation_id}/executions/{execution_id}/cancel`: only queued/retrying executions can be cancelled; follows Automation → Execution → Attempt locks. A worker claim that wins first moves the row out of the cancellable states and produces `409`; cancellation that wins first changes the row to terminal `cancelled`, so later claim revalidation cannot execute it. Running execution interruption is not offered.
+- `POST /automations/{automation_id}/executions/{execution_id}/retry`: only failed sources; requires a UUID `Idempotency-Key`; a new row returns `202`, same scoped key/source replay returns `200` with `Idempotency-Replayed: true`, and the retry child uses the original snapshot, definition version, and historical name. Current automation must remain enabled/manual and a fresh compatible worker must be ready. A unique nullable-parent constraint enforces one direct retry child; another key for a source that already has a child returns `409`.
+
+All BIGINT execution/attempt IDs are decimal strings. Existing rows retain `automation_name_snapshot = null`; historical names are never backfilled from current mutable automation data. Current built-in actions produce allowlisted summaries (`create_task` task ID or `record_activity` event ID); unknown shapes are omitted. Existing safe error categories map to fixed summaries.
+
+M2-E uses structured logs for lifecycle visibility and numeric timings. It does not add metrics storage/export because this repository has no metrics sink or operator authentication surface; a process-local counter/gauge would give misleading partial values in a multi-process API/worker deployment. PostgreSQL remains the durable source of truth, and logs are not an event-delivery contract. No retention cleanup or automation archival policy is implemented; restrictive foreign keys remain in effect.

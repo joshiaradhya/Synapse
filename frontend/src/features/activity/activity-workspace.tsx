@@ -130,7 +130,7 @@ export function ActivityWorkspace() {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Activity"
-        description="Append-only chronological audit timeline recorded atomically inside PostgreSQL transactions."
+        description="Review a time-ordered record of changes made in your workspace. The timeline helps you see what changed and when."
         badge={
           <Badge variant="success" dot>
             Live API
@@ -179,7 +179,7 @@ export function ActivityWorkspace() {
         <EmptyState
           icon={<Activity className="h-5 w-5" />}
           title="No activity recorded yet"
-          description="Events appear automatically whenever you create, update, archive, restore, complete, or delete memories, knowledge, tasks, or goals."
+          description="Changes to memories, knowledge, tasks, and goals appear here as you create, edit, archive, restore, complete, or remove them."
         />
       ) : (
         <div className="space-y-2.5">

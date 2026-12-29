@@ -6,6 +6,10 @@ Status: operational procedure draft; provider-neutral. No backup automation is i
 
 The current development database is PostgreSQL 17 in Compose service `db`, container `synapse-db`, volume `postgres_data`. Production topology is intentionally unspecified. Use PostgreSQL client tools (`pg_dump`, `pg_restore`, `psql`, `createdb`) compatible with the server version. Obtain connection coordinates and credentials through the approved environment/secret mechanism; never put a password directly in a command, shell history, URL, ticket, or log.
 
+## Production migration policy
+
+Production schema changes are forward-only by default. Do not use `alembic downgrade` as a rollback strategy against populated production data: several feature migrations intentionally remove feature-owned tables or columns on downgrade, which can destroy user records. Recover an application release by deploying a forward-compatible previous application version where possible, or by restoring a verified backup into a new isolated database and making an approved cutover. A migration requiring destructive reversal needs a reviewed data-preservation plan and explicit preflight guards before it can be considered for production. Take and verify a backup before every production migration; `alembic check` verifies model parity, not data recoverability.
+
 For local Compose, `.env` supplies Compose interpolation and must remain private. For non-interactive `pg_dump`, use a protected `PGPASSFILE` (PostgreSQL passfile format, owner-only permissions such as `0600`) or an approved secret-injection mechanism. Do not use `PGPASSWORD` in commands where process environments may be inspected. Remove temporary credential files securely when the operation completes.
 
 ## Full logical backup

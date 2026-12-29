@@ -5,6 +5,16 @@ export function isAutomationEnqueuePath(method: string, path: string[]): boolean
     path[0] === "automations" && /^\d+$/.test(path[1] ?? "") && path[2] === "executions";
 }
 
+export function isAutomationRetryPath(method: string, path: string[]): boolean {
+  return method.toUpperCase() === "POST" && path.length === 5 &&
+    path[0] === "automations" && /^\d+$/.test(path[1] ?? "") &&
+    path[2] === "executions" && /^\d+$/.test(path[3] ?? "") && path[4] === "retry";
+}
+
+export function isAutomationIdempotentPath(method: string, path: string[]): boolean {
+  return isAutomationEnqueuePath(method, path) || isAutomationRetryPath(method, path);
+}
+
 export function validateIdempotencyKey(value: string | null): string | null {
   if (value === null || !UUID_PATTERN.test(value)) return null;
   return value.toLowerCase();

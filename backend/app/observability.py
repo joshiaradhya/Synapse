@@ -41,6 +41,8 @@ class JsonFormatter(logging.Formatter):
             "method", "route", "status_code", "duration_ms", "error_category",
             "worker_id", "execution_id", "attempt_number", "schema_revision",
             "registry_version", "supported_actions", "active_count", "execution_status",
+            "automation_id", "definition_version", "trigger_type", "retry_of_execution_id",
+            "queue_wait_ms", "retry_in_ms",
         ):
             value = getattr(record, field, None)
             if value is not None:
@@ -57,6 +59,8 @@ class DevelopmentFormatter(logging.Formatter):
         for field in (
             "method", "route", "status_code", "duration_ms", "error_category",
             "worker_id", "execution_id", "attempt_number",
+            "automation_id", "definition_version", "trigger_type", "retry_of_execution_id",
+            "queue_wait_ms", "retry_in_ms",
         ):
             value = getattr(record, field, None)
             if value is not None:
@@ -74,6 +78,10 @@ def configure_logging() -> None:
         root.addHandler(handler)
     handler.setFormatter(JsonFormatter() if settings.environment == "production" else DevelopmentFormatter())
     root.setLevel(logging.INFO)
+    # MCP SDK/http transport INFO messages include protocol session identifiers
+    # and upstream URLs. Synapse records only its own safe lifecycle events.
+    logging.getLogger("mcp").setLevel(logging.WARNING)
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
 
 
 def log_event(logger: logging.Logger, level: int, event: str, **fields: object) -> None:

@@ -99,7 +99,7 @@ export function HomeDashboard() {
     <div className="flex flex-col gap-7">
       <PageHeader
         title={`Welcome, ${greetingName}`}
-        description="Live command center connected to your personal Memory, Knowledge, Tasks, Goals, and Activity."
+        description="See current tasks and goals alongside recent memories, saved knowledge, and activity from your personal workspace."
         badge={
           <Badge variant="success" dot>
             Phase 3 live
@@ -203,7 +203,7 @@ export function HomeDashboard() {
           <CardHeader className="flex-row items-center justify-between">
             <div>
               <CardTitle>Active tasks</CardTitle>
-              <CardDescription>Check off tasks to update PostgreSQL directly.</CardDescription>
+              <CardDescription>Mark a task complete here and its saved status updates in your workspace.</CardDescription>
             </div>
             <Link href="/tasks-goals" className="text-[12px] font-medium text-primary hover:underline">
               View all
@@ -247,7 +247,7 @@ export function HomeDashboard() {
           <CardHeader className="flex-row items-center justify-between">
             <div>
               <CardTitle>Goals &amp; progress</CardTitle>
-              <CardDescription>Active targets tracked in your workspace.</CardDescription>
+              <CardDescription>Review progress on goals that are currently active.</CardDescription>
             </div>
             <Link href="/tasks-goals" className="text-[12px] font-medium text-primary hover:underline">
               Manage
@@ -289,7 +289,7 @@ export function HomeDashboard() {
           <CardHeader className="flex-row items-center justify-between">
             <div>
               <CardTitle>Recent memories</CardTitle>
-              <CardDescription>Latest active items from /memory/.</CardDescription>
+              <CardDescription>Recently saved memories that are not archived.</CardDescription>
             </div>
             <Link href="/memory" className="text-[12px] font-medium text-primary hover:underline">
               Open Memory
@@ -325,7 +325,7 @@ export function HomeDashboard() {
           <CardHeader className="flex-row items-center justify-between">
             <div>
               <CardTitle>Recent activity</CardTitle>
-              <CardDescription>Real append-only events across Synapse.</CardDescription>
+              <CardDescription>A recent record of changes made across your workspace.</CardDescription>
             </div>
             <Link href="/activity" className="text-[12px] font-medium text-primary hover:underline">
               Timeline

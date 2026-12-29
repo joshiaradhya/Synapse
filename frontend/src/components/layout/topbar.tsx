@@ -1,10 +1,13 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import Link from "next/link";
 import { Menu, PanelLeft, Search } from "lucide-react";
 import { getNavItemByHref } from "@/lib/navigation";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { NotificationBell } from "@/features/notifications/notification-bell";
+import { useAuth } from "@/features/auth/auth-context";
 
 interface TopbarProps {
   sidebarCollapsed: boolean;
@@ -15,7 +18,8 @@ interface TopbarProps {
 export function Topbar({ sidebarCollapsed, onToggleSidebar, onOpenMobileMenu }: TopbarProps) {
   const pathname = usePathname();
   const activeItem = getNavItemByHref(pathname);
-  const title = activeItem?.label ?? "Synapse";
+  const title = pathname === "/profile" ? "Profile" : activeItem?.label ?? "Synapse";
+  const { user } = useAuth();
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-outline-variant bg-surface px-4 md:px-6">
@@ -49,6 +53,10 @@ export function Topbar({ sidebarCollapsed, onToggleSidebar, onOpenMobileMenu }: 
       </div>
 
       <div className="flex items-center gap-2">
+        <NotificationBell />
+        <Link href="/profile" aria-label={`Open profile for ${user?.email ?? "your account"}`} title="Profile" className="flex h-8 w-8 items-center justify-center rounded-full border border-outline-variant bg-surface-container text-[12px] font-semibold text-on-surface hover:bg-surface-high focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+          {(user?.email?.[0] ?? "U").toUpperCase()}
+        </Link>
         <button
           type="button"
           disabled

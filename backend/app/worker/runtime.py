@@ -65,7 +65,7 @@ def _execute(claim: ClaimedExecution) -> None:
     db = SessionLocal()
     try:
         result = execute_claim(db, claim)
-        _event(logging.INFO, "execution_finished", claim.worker_id,
+        _event(logging.INFO, "worker_dispatch_complete", claim.worker_id,
                execution_id=claim.execution_id, attempt_number=claim.attempt_number,
                execution_status=result or "ownership_lost")
     finally:

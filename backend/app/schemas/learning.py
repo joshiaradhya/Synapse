@@ -1,5 +1,7 @@
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -64,5 +66,28 @@ class LearningPathResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     lessons: list[LearningLessonResponse] = Field(default_factory=list)
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class LearningFeedbackCreate(BaseModel):
+    kind: Literal["feedback", "correction", "context_usefulness"]
+    topic: str = Field(min_length=2, max_length=120)
+    outcome: Literal["positive", "negative", "neutral"]
+    detail: str | None = Field(default=None, max_length=1000)
+    idempotency_key: UUID
+
+
+class LearningSignalResponse(BaseModel):
+    id: int
+    signal_type: str
+    source_type: str
+    source_ref: str
+    signal_key: str
+    detail: str | None
+    outcome: str
+    weight: float
+    explicit: bool
+    captured_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

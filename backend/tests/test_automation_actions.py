@@ -101,7 +101,7 @@ def test_task_action_stages_task_and_activity_in_callers_transaction(db_session)
     db_session.add(automation)
     db_session.flush()
 
-    execute_action_snapshot(
+    result = execute_action_snapshot(
         db_session,
         user_id=user.id,
         automation_id=automation.id,
@@ -113,6 +113,7 @@ def test_task_action_stages_task_and_activity_in_callers_transaction(db_session)
     event = db_session.scalar(select(ActivityEvent).where(ActivityEvent.user_id == user.id))
     assert task is not None and task.title == "Review this"
     assert event is not None and event.entity_id == task.id
+    assert result == {"action_type": "create_task", "outcome": "created", "task_id": str(task.id)}
     assert event.module == "tasks" and event.action == "created"
     assert db_session.in_transaction()
 
@@ -130,7 +131,7 @@ def test_activity_action_stages_activity_in_callers_transaction(db_session):
     db_session.add(automation)
     db_session.flush()
 
-    execute_action_snapshot(
+    result = execute_action_snapshot(
         db_session,
         user_id=user.id,
         automation_id=automation.id,
@@ -142,6 +143,7 @@ def test_activity_action_stages_activity_in_callers_transaction(db_session):
     assert event is not None
     assert event.module == "automations" and event.action == "completed"
     assert event.entity_id == automation.id
+    assert result == {"action_type": "record_activity", "outcome": "recorded", "activity_id": str(event.id)}
     assert "Activity rule" in event.summary
     assert db_session.query(Task).filter(Task.user_id == user.id).count() == 0
 

@@ -24,3 +24,5 @@ htmlcov/
 
 # Operating system
 .DS_Store
+# Local PostgreSQL physical backups
+/synapse_postgres_data_backup.tar.gz

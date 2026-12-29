@@ -36,7 +36,7 @@ class RecordActivityConfig(BaseModel):
 
 
 ActionConfig = CreateTaskConfig | RecordActivityConfig
-ActionExecutor = Callable[[Session, int, int, ActionConfig], None]
+ActionExecutor = Callable[[Session, int, int, ActionConfig], dict[str, str]]
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,7 @@ def _activity_snapshot(automation: Automation) -> dict[str, str]:
 
 def _execute_create_task(
     db: Session, user_id: int, automation_id: int, config: ActionConfig
-) -> None:
+) -> dict[str, str]:
     if not isinstance(config, CreateTaskConfig):
         raise AutomationActionError("Invalid automation action configuration")
     task = Task(user_id=user_id, title=config.title, status="todo", priority="medium")
@@ -72,14 +72,15 @@ def _execute_create_task(
         entity_id=task.id,
         summary=f"Automation created task '{task.title}'",
     )
+    return {"action_type": "create_task", "outcome": "created", "task_id": str(task.id)}
 
 
 def _execute_record_activity(
     db: Session, user_id: int, automation_id: int, config: ActionConfig
-) -> None:
+) -> dict[str, str]:
     if not isinstance(config, RecordActivityConfig):
         raise AutomationActionError("Invalid automation action configuration")
-    record_activity(
+    activity = record_activity(
         db,
         user_id=user_id,
         module="automations",
@@ -88,6 +89,8 @@ def _execute_record_activity(
         entity_id=automation_id,
         summary=f"Ran automation '{config.automation_name}'",
     )
+    db.flush()
+    return {"action_type": "record_activity", "outcome": "recorded", "activity_id": str(activity.id)}
 
 
 ACTION_REGISTRY: Mapping[str, ActionDefinition] = MappingProxyType(
@@ -138,10 +141,10 @@ def execute_action_snapshot(
     user_id: int,
     automation_id: int,
     snapshot: Mapping[str, Any],
-) -> None:
+) -> dict[str, str]:
     """Stage action effects without committing; the caller owns atomicity."""
     definition, config = validate_action_snapshot(snapshot)
-    definition.execute(db, user_id, automation_id, config)
+    return definition.execute(db, user_id, automation_id, config)
 
 
 

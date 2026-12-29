@@ -24,6 +24,16 @@ export function AuthProvider({
   const router = useRouter();
   const [user, setUser] = useState<User | null>(initialUser);
 
+  useEffect(() => {
+    const onSessionInvalid = () => {
+      setUser(null);
+      router.replace("/login?reason=session-expired");
+      router.refresh();
+    };
+    window.addEventListener("synapse:session-invalid", onSessionInvalid);
+    return () => window.removeEventListener("synapse:session-invalid", onSessionInvalid);
+  }, [router]);
+
   // Ensure a CSRF double-submit cookie exists for pre-existing authenticated sessions.
   useEffect(() => {
     if (initialUser && !document.cookie.includes("synapse_csrf=")) {
@@ -40,13 +50,14 @@ export function AuthProvider({
   }, []);
 
   const logout = useCallback(async () => {
+    let revocationUnconfirmed = false;
     try {
       await logoutUser();
     } catch {
-      // Ensure client still clears user state and navigates to login if CSRF cookie expired.
+      revocationUnconfirmed = true;
     } finally {
       setUser(null);
-      router.replace("/login");
+      router.replace(revocationUnconfirmed ? "/login?logout=unconfirmed" : "/login?logout=complete");
       router.refresh();
     }
   }, [router]);

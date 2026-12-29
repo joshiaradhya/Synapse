@@ -29,20 +29,19 @@ export const metadata: Metadata = {
     default: "Synapse — Personal Intelligence System",
     template: "%s — Synapse",
   },
-  description: "Think. Learn. Remember. Execute. A personal intelligence and execution system.",
+  description: "Synapse helps you organize research and knowledge, remember useful context, plan work, and run controlled automations in one personal workspace.",
 };
 
 const themeInitScript = `
 (function() {
   try {
     var saved = localStorage.getItem('synapse-theme');
-    if (saved === 'light') {
-      document.documentElement.classList.remove('dark');
-    } else {
-      document.documentElement.classList.add('dark');
-    }
+    var isLight = saved === 'light' || (saved === 'system' && !(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
+    document.documentElement.classList.toggle('dark', !isLight);
+    document.documentElement.style.colorScheme = isLight ? 'light' : 'dark';
   } catch (e) {
     document.documentElement.classList.add('dark');
+    document.documentElement.style.colorScheme = 'dark';
   }
 })();
 `;

@@ -24,6 +24,8 @@ Protected endpoints require:
 Authorization: Bearer <access_token>
 ```
 
+For new sign-ins, access JWTs also reference a PostgreSQL-backed revocable session. The BFF stores the token in an HttpOnly cookie and does not expose it in browser JSON. Legacy tokens without a session claim remain valid only until their signed expiry.
+
 ## 2. Authentication
 
 ### POST /auth/register
@@ -95,6 +97,38 @@ Returns the currently authenticated user's public profile. Requires `Authorizati
 
 **Possible errors**
 - `401 Unauthorized` — Missing, invalid, or expired token.
+
+### Session lifecycle
+
+- `GET /auth/sessions` returns up to 50 active sessions belonging to the authenticated user, including creation/expiry timestamps and whether the current token matches the session.
+- `DELETE /auth/sessions/{session_id}` revokes one session owned by the authenticated user; returns `{ "revoked": true }`. A foreign or missing session returns 404.
+- `POST /auth/sessions/revoke-others` revokes the caller's other active sessions while preserving the current session.
+- `POST /auth/logout` revokes the current persisted session and returns `{ "authenticated": false }`.
+
+Revoked and expired session IDs are rejected by subsequent backend authorization checks. There is no refresh-token endpoint. The Next.js logout BFF clears its local cookies even when it cannot reach the backend and reports whether server revocation was confirmed.
+
+## Notifications API
+
+All notification routes require the authenticated bearer session and are user-scoped.
+
+- `GET /notifications/?skip=0&limit=30&unread_only=false` returns a stable ordered page and the caller's unread count.
+- `PATCH /notifications/{notification_id}/read` marks one owned notification read. Repeated requests are safe.
+- `POST /notifications/read-all` marks the caller's unread notifications read and returns `{ "updated_count": number }`.
+
+Only task-completion and automation terminal outcomes described in `docs/M4_IN_APP_NOTIFICATIONS.md` currently create notifications. No external delivery provider is configured.
+
+## Profile and Settings API
+
+Profile and settings routes are authenticated, scoped to the current user, and normally called through the same-origin Next.js BFF. Mutations require its existing CSRF checks.
+
+- `GET /profile/` returns email (read-only), display name, username, bio, language, timezone, country/region, date/time formats, account creation time, active account status, Google-linked status, and the caller's avatar URL if present.
+- `PATCH /profile/` accepts only profile fields. Username is normalized to lowercase and must be unique. Duplicate username returns `409`; invalid locale/timezone/fields return `422`.
+- `PUT /profile/avatar` accepts multipart field `image` with PNG/JPEG/WebP content no larger than 2 MiB. Invalid media returns `415`; oversized input returns `413`.
+- `GET /profile/avatar` returns the authenticated user's private image bytes; another account cannot request it. `DELETE /profile/avatar` removes that image and returns `204`.
+- `GET /settings/` returns account preferences. `PATCH /settings/` accepts validated partial preference updates. Supported enums and defaults are listed in `docs/PROFILE_SETTINGS.md`.
+- `GET /settings/export` returns the authenticated user's existing workspace JSON export with profile and supported settings included. It excludes password hashes, tokens, session IDs and infrastructure secrets.
+
+There is no account deletion, email/password change, AI-provider configuration, API-key management, organization scope, or external notification channel API.
 
 ## 3. Memory API
 

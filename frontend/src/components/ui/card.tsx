@@ -10,7 +10,7 @@ export function Card({ className, interactive = false, elevated = false, ...prop
   return (
     <div
       className={cn(
-        "rounded-md border border-outline-variant transition-colors duration-100 ease-out",
+        "min-w-0 rounded-md border border-outline-variant transition-colors duration-100 ease-out",
         elevated ? "bg-surface-container" : "bg-surface-low",
         interactive && "hover:bg-surface-high hover:border-outline cursor-pointer",
         className
@@ -21,7 +21,7 @@ export function Card({ className, interactive = false, elevated = false, ...prop
 }
 
 export function CardHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("flex flex-col gap-1 p-5 pb-3", className)} {...props} />;
+  return <div data-density-part="header" className={cn("flex flex-col gap-1 p-5 pb-3", className)} {...props} />;
 }
 
 export function CardTitle({ className, ...props }: HTMLAttributes<HTMLHeadingElement>) {
@@ -38,12 +38,13 @@ export function CardDescription({ className, ...props }: HTMLAttributes<HTMLPara
 }
 
 export function CardContent({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn("px-5 pb-5", className)} {...props} />;
+  return <div data-density-part="content" className={cn("px-5 pb-5", className)} {...props} />;
 }
 
 export function CardFooter({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
+      data-density-part="footer"
       className={cn("flex items-center justify-between gap-3 border-t border-outline-variant px-5 py-3", className)}
       {...props}
     />

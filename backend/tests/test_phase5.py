@@ -178,6 +178,7 @@ def test_integrations_automations_and_settings_export(client):
 
     exported = client.get("/settings/export", headers=ha)
     assert exported.status_code == 200
+    assert exported.headers.get("cache-control") == "private, no-store"
     body = exported.json()
     assert body["user"]["email"] == "ext_a@example.com"
     assert "password_hash" not in str(body)

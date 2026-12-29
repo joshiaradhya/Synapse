@@ -374,7 +374,7 @@ export function StudioWorkspaceView() {
             <EmptyState
               icon={<Compass className="h-6 w-6" />}
               title="Create your first Studio workspace"
-              description="Design flowcharts, mind maps, system architecture, and brainstorming boards on an interactive canvas persisted to PostgreSQL."
+              description="Create a visual workspace for flowcharts, mind maps, system designs, or brainstorming. Your boards are saved to your account so you can return to them later."
               action={
                 <Button variant="primary" size="sm" onClick={() => setCreateModalOpen(true)}>
                   <Plus className="h-3.5 w-3.5" />
